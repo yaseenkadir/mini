@@ -2,7 +2,6 @@ package transport
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,15 +13,15 @@ import (
 )
 
 type StdioConnection struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	scanner *bufio.Scanner
-	pending map[any]chan *Response
-	mu      sync.Mutex
-	nextID  atomic.Int64
-	done    chan struct{}
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	scanner   *bufio.Scanner
+	pending   pendingMap
+	nextID    atomic.Int64
+	done      chan struct{}
 	closeOnce sync.Once
-	logger  *slog.Logger
+	logger    *slog.Logger
+	mu        sync.Mutex // guards stdin writes
 }
 
 func NewStdioConnection(ctx context.Context, logger *slog.Logger, command string, args, env []string) (*StdioConnection, error) {
@@ -68,7 +67,7 @@ func newConn(cmd *exec.Cmd, stdin io.WriteCloser, stdout io.ReadCloser, logger *
 		cmd:     cmd,
 		stdin:   stdin,
 		scanner: NewScanner(stdout),
-		pending: make(map[any]chan *Response),
+		pending: newPendingMap(),
 		done:    make(chan struct{}),
 		logger:  logger,
 	}
@@ -76,28 +75,14 @@ func newConn(cmd *exec.Cmd, stdin io.WriteCloser, stdout io.ReadCloser, logger *
 
 func (c *StdioConnection) Call(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
 	id := c.nextID.Add(1)
-	ch := c.registerPending(id)
+	ch := c.pending.register(id)
 
 	if err := c.sendRequest(id, method, params); err != nil {
-		c.removePending(id)
+		c.pending.remove(id)
 		return nil, err
 	}
 
 	return c.awaitResponse(ctx, id, ch)
-}
-
-func (c *StdioConnection) registerPending(id int64) chan *Response {
-	ch := make(chan *Response, 1)
-	c.mu.Lock()
-	c.pending[id] = ch
-	c.mu.Unlock()
-	return ch
-}
-
-func (c *StdioConnection) removePending(id int64) {
-	c.mu.Lock()
-	delete(c.pending, id)
-	c.mu.Unlock()
 }
 
 func (c *StdioConnection) sendRequest(id int64, method string, params json.RawMessage) error {
@@ -110,7 +95,7 @@ func (c *StdioConnection) sendRequest(id int64, method string, params json.RawMe
 func (c *StdioConnection) awaitResponse(ctx context.Context, id int64, ch chan *Response) (json.RawMessage, error) {
 	select {
 	case <-ctx.Done():
-		c.removePending(id)
+		c.pending.remove(id)
 		return nil, ctx.Err()
 	case <-c.done:
 		return nil, fmt.Errorf("connection closed")
@@ -132,14 +117,6 @@ func (c *StdioConnection) ListTools(ctx context.Context) ([]ToolDefinition, erro
 		return nil, fmt.Errorf("parse tools/list: %w", err)
 	}
 	return toToolDefs(r.Tools), nil
-}
-
-func toToolDefs(tools []MCPTool) []ToolDefinition {
-	defs := make([]ToolDefinition, len(tools))
-	for i, t := range tools {
-		defs[i] = ToolDefinition{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}
-	}
-	return defs
 }
 
 func (c *StdioConnection) Health(_ context.Context) error {
@@ -207,16 +184,7 @@ func (c *StdioConnection) dispatch(line []byte) {
 	if resp.ID == nil {
 		return // notification, ignore
 	}
-	id := normalizeID(resp.ID)
-	c.mu.Lock()
-	ch, ok := c.pending[id]
-	if ok {
-		delete(c.pending, id)
-	}
-	c.mu.Unlock()
-	if ok {
-		ch <- &resp
-	}
+	c.pending.deliver(resp.ID, &resp)
 }
 
 func (c *StdioConnection) writeJSON(v any) error {
@@ -227,31 +195,3 @@ func (c *StdioConnection) writeJSON(v any) error {
 	_, err = fmt.Fprintf(c.stdin, "%s\n", b)
 	return err
 }
-
-// JSON numbers decode as float64 when unmarshalling into interface{}.
-func normalizeID(id any) any {
-	if f, ok := id.(float64); ok {
-		return int64(f)
-	}
-	return id
-}
-
-type prefixWriter struct {
-	logger *slog.Logger
-	prefix string
-	buf    []byte
-}
-
-func (w *prefixWriter) Write(p []byte) (int, error) {
-	w.buf = append(w.buf, p...)
-	for {
-		idx := bytes.IndexByte(w.buf, '\n')
-		if idx < 0 {
-			break
-		}
-		w.logger.Debug(w.prefix + string(w.buf[:idx]))
-		w.buf = w.buf[idx+1:]
-	}
-	return len(p), nil
-}
-

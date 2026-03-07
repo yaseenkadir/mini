@@ -2,6 +2,7 @@ package registry
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
@@ -46,6 +47,40 @@ func (r *Registry) AddServer(serverName string, defs []transport.ToolDefinition,
 	}
 }
 
+// AddAction registers a virtual tool. It uses the target tool's permission
+// unless overridden by ac.Permission. If the target tool isn't in the registry
+// yet, the action is registered with PermOpen as a fallback.
+func (r *Registry) AddAction(ac config.ActionConfig) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	perm := config.PermOpen
+	if ac.Permission != "" {
+		perm = config.PermissionLevel(ac.Permission)
+	} else {
+		targetKey := ac.Server + "." + ac.Tool
+		if target, ok := r.tools[targetKey]; ok {
+			perm = target.Permission
+		}
+	}
+
+	full := ac.Server + "." + ac.Name
+	entry := &ToolEntry{
+		Server:        ac.Server,
+		Name:          ac.Name,
+		FullName:      full,
+		FullNameLower: strings.ToLower(full),
+		Description:   ac.Description,
+		DescLower:     strings.ToLower(ac.Description),
+		Permission:    perm,
+		TargetServer:  ac.Server,
+		TargetTool:    ac.Tool,
+		DefaultArgs:   ac.DefaultArgs,
+	}
+	r.tools[entry.FullName] = entry
+	r.byServer[ac.Server] = append(r.byServer[ac.Server], entry)
+}
+
 func (r *Registry) RemoveServer(serverName string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -75,6 +110,7 @@ func (r *Registry) All() []CompactEntry {
 	for _, e := range r.tools {
 		out = append(out, e.Compact())
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -89,6 +125,7 @@ func (r *Registry) Search(query string) []CompactEntry {
 			out = append(out, e.Compact())
 		}
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -114,12 +151,12 @@ func resolvePermission(toolName string, perm *config.PermissionsConfig) config.P
 		return config.PermOpen
 	}
 	for _, h := range perm.Hidden {
-		if h == toolName {
+		if strings.EqualFold(h, toolName) {
 			return config.PermHidden
 		}
 	}
 	for _, p := range perm.Protected {
-		if p == toolName {
+		if strings.EqualFold(p, toolName) {
 			return config.PermProtected
 		}
 	}

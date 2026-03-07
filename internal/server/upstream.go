@@ -34,6 +34,7 @@ type upstreamServer struct {
 	done     chan struct{} // closed on removal/shutdown to stop reconnect loop
 
 	reconnecting atomic.Bool
+	sem          chan struct{} // nil when MaxPendingRequests == 0 (unlimited)
 
 	calls      atomic.Int64
 	errs       atomic.Int64
@@ -46,13 +47,24 @@ func (u *upstreamServer) shutdown() {
 }
 
 func (u *upstreamServer) callTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
+	if u.sem != nil {
+		select {
+		case u.sem <- struct{}{}:
+			defer func() { <-u.sem }()
+		default:
+			return nil, fmt.Errorf("upstream %s: request queue full (limit %d)", u.cfg.Name, cap(u.sem))
+		}
+	}
 	params, err := json.Marshal(transport.ToolCallParams{Name: toolName, Arguments: args})
 	if err != nil {
 		return nil, fmt.Errorf("marshal params: %w", err)
 	}
+	return u.dispatchCall(ctx, params)
+}
 
-	u.calls.Add(1)
+func (u *upstreamServer) dispatchCall(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
 	now := time.Now()
+	u.calls.Add(1)
 	u.lastCallAt.Store(&now)
 
 	u.mu.RLock()
@@ -60,19 +72,20 @@ func (u *upstreamServer) callTool(ctx context.Context, toolName string, args map
 	u.mu.RUnlock()
 
 	if err != nil {
-		u.errs.Add(1)
-		msg := err.Error()
-		u.lastErrMsg.Store(&msg)
+		u.recordError(err.Error())
 		return nil, connError{err}
 	}
 
 	result, toolErr := extractContent(raw)
 	if toolErr != nil {
-		u.errs.Add(1)
-		msg := toolErr.Error()
-		u.lastErrMsg.Store(&msg)
+		u.recordError(toolErr.Error())
 	}
 	return result, toolErr
+}
+
+func (u *upstreamServer) recordError(msg string) {
+	u.errs.Add(1)
+	u.lastErrMsg.Store(&msg)
 }
 
 func (u *upstreamServer) stats() map[string]any {
@@ -90,6 +103,10 @@ func (u *upstreamServer) stats() map[string]any {
 		st["status"] = "reconnecting"
 	} else {
 		st["status"] = "connected"
+	}
+	if u.sem != nil {
+		st["pending"] = len(u.sem)
+		st["pending_limit"] = cap(u.sem)
 	}
 	return st
 }

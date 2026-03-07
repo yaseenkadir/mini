@@ -7,30 +7,53 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
+
+const Version = "0.1.0"
 
 // HTTPConnection implements Connection for streamable HTTP / SSE MCP servers.
 // The GitHub MCP and similar servers use this transport: each call is a POST,
 // responses may be SSE-wrapped, and a session ID is tracked across calls.
 type HTTPConnection struct {
-	url       string
-	headers   map[string]string
-	client    *http.Client
-	nextID    atomic.Int64
-	sessionID string
-	mu        sync.Mutex
+	url            string
+	headers        map[string]string
+	noVersionHeader bool
+	client         *http.Client
+	nextID         atomic.Int64
+	sessionID      string
+	mu             sync.Mutex
 }
 
-func NewHTTPConnection(url string, headers map[string]string) (*HTTPConnection, error) {
+const defaultHTTPClientTimeout = 10 * time.Minute
+
+// NewHTTPConnection creates an HTTP/SSE MCP transport.
+// clientTimeout is the hard network-level deadline (0 = use default 10m backstop).
+func NewHTTPConnection(url string, headers map[string]string, noVersionHeader bool, clientTimeout ...time.Duration) (*HTTPConnection, error) {
+	timeout := defaultHTTPClientTimeout
+	if len(clientTimeout) > 0 && clientTimeout[0] > 0 {
+		timeout = clientTimeout[0]
+	}
 	return &HTTPConnection{
-		url:     url,
-		headers: headers,
-		client:  &http.Client{},
+		url:             url,
+		headers:         headers,
+		noVersionHeader: noVersionHeader,
+		client: &http.Client{
+			Timeout: timeout,
+			// Don't follow redirects — they can be used to exfiltrate session tokens
+			// to a different host than the one the user configured.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
+
+const maxRetries = 3
 
 func (c *HTTPConnection) Call(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
 	id := c.nextID.Add(1)
@@ -39,50 +62,118 @@ func (c *HTTPConnection) Call(ctx context.Context, method string, params json.Ra
 }
 
 func (c *HTTPConnection) post(ctx context.Context, rpcReq Request) (json.RawMessage, error) {
+	backoff := time.Second
+	for i := range maxRetries {
+		result, retryable, delay, err := c.doPost(ctx, rpcReq)
+		if err == nil {
+			return result, nil
+		}
+		if !retryable || i == maxRetries-1 {
+			return nil, err
+		}
+		if delay < 0 {
+			// No Retry-After header: use exponential backoff.
+			delay = backoff
+			backoff *= 2
+		}
+		if !sleepCtx(ctx, delay) {
+			return nil, ctx.Err()
+		}
+	}
+	return nil, fmt.Errorf("exceeded max retries for %s", rpcReq.Method)
+}
+
+// doPost performs one HTTP call. retryable=true on 429/503 responses.
+// delay is the explicit Retry-After value (0 means use caller's exponential backoff).
+func (c *HTTPConnection) doPost(ctx context.Context, rpcReq Request) (json.RawMessage, bool, time.Duration, error) {
 	body, err := json.Marshal(rpcReq)
 	if err != nil {
-		return nil, err
+		return nil, false, 0, err
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, false, 0, err
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "application/json, text/event-stream")
-	for k, v := range c.headers {
-		httpReq.Header.Set(k, v)
-	}
-
-	c.mu.Lock()
-	if c.sessionID != "" {
-		httpReq.Header.Set("Mcp-Session-Id", c.sessionID)
-	}
-	c.mu.Unlock()
+	c.setRequestHeaders(httpReq)
 
 	resp, err := c.client.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("http %s: %w", rpcReq.Method, err)
+		return nil, false, 0, fmt.Errorf("http %s: %w", rpcReq.Method, err)
 	}
 	defer resp.Body.Close()
 
-	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
+	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" && len(sid) <= 256 {
 		c.mu.Lock()
 		c.sessionID = sid
 		c.mu.Unlock()
 	}
 
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		// parseRetryAfter returns -1 when no Retry-After header: caller uses exponential backoff.
+		delay := parseRetryAfter(resp.Header.Get("Retry-After"))
+		return nil, true, delay, fmt.Errorf("http %s: status %d: %s", rpcReq.Method, resp.StatusCode, body)
+	}
+
 	if resp.StatusCode >= 400 {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("http %s: status %d: %s", rpcReq.Method, resp.StatusCode, body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return nil, false, 0, fmt.Errorf("http %s: status %d: %s", rpcReq.Method, resp.StatusCode, body)
 	}
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, false, 0, fmt.Errorf("read response: %w", err)
 	}
 
-	return parseHTTPBody(respBody)
+	result, err := parseHTTPBody(respBody)
+	return result, false, 0, err
+}
+
+// parseRetryAfter returns the delay from a Retry-After header value (seconds).
+// Returns -1 if header is absent or unparseable (signal: retry with backoff).
+func parseRetryAfter(h string) time.Duration {
+	h = strings.TrimSpace(h)
+	if h == "" {
+		return -1
+	}
+	const maxDelay = 60 * time.Second
+	if secs, err := strconv.Atoi(h); err == nil && secs >= 0 {
+		return min(time.Duration(secs)*time.Second, maxDelay)
+	}
+	if t, err := http.ParseTime(h); err == nil {
+		if d := time.Until(t); d > 0 {
+			return min(d, maxDelay)
+		}
+	}
+	return -1
+}
+
+func (c *HTTPConnection) setRequestHeaders(req *http.Request) {
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if !c.noVersionHeader {
+		req.Header.Set("X-Minimcp-Version", Version)
+	}
+	for k, v := range c.headers {
+		req.Header.Set(k, v)
+	}
+	c.mu.Lock()
+	if c.sessionID != "" {
+		req.Header.Set("Mcp-Session-Id", c.sessionID)
+	}
+	c.mu.Unlock()
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	select {
+	case <-ctx.Done():
+		t.Stop()
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 // parseHTTPBody handles both plain JSON and SSE-wrapped JSON responses.
@@ -161,10 +252,3 @@ func (c *HTTPConnection) Health(ctx context.Context) error {
 }
 
 func (c *HTTPConnection) Close() error { return nil }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
