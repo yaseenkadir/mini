@@ -30,7 +30,7 @@ func main() {
 
 	switch cmd {
 	case "serve":
-		runServe(*configDir)
+		runServe(*configDir, args)
 	case "ls":
 		runList(*configDir)
 	case "add":
@@ -41,6 +41,14 @@ func main() {
 		runStatus(*configDir)
 	case "cleanup":
 		runCleanup(*configDir)
+	case "auth":
+		runAuth(*configDir, args)
+	case "bench":
+		runBench(args)
+	case "test":
+		runTest(*configDir, args)
+	case "init":
+		runInit(*configDir, args)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", cmd)
 		usage()
@@ -48,10 +56,10 @@ func main() {
 	}
 }
 
-func runServe(configDir string) {
+func runServe(configDir string, args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	logLevel := fs.String("log-level", "", "log level (debug|info|warn|error)")
-	fs.Parse(os.Args[2:])
+	fs.Parse(args)
 
 	cfg, servers, err := config.Load(configDir)
 	if err != nil {
@@ -64,6 +72,8 @@ func runServe(configDir string) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	injectOAuthTokens(ctx, configDir, servers)
+
 	srv := server.NewWithConfigDir(cfg, configDir, logger)
 	defer srv.Close()
 
@@ -74,6 +84,10 @@ func runServe(configDir string) {
 				os.Exit(1)
 			}
 		}
+	}
+
+	if err := srv.LoadActions(configDir); err != nil {
+		logger.Warn("failed to load actions", "err", err)
 	}
 
 	logger.Info("minimcp ready")
@@ -93,6 +107,10 @@ commands:
   rm NAME             Remove a server
   status              Show server health
   cleanup             Delete expired response files
+  auth NAME           Authorize a server via OAuth2 (PKCE flow)
+  bench [--server S]  Token reduction benchmark across projection modes
+  test [--timeout T]  CI-safe health check (exits 1 on any failure)
+  init [--yes]        Interactive setup wizard
 
 add flags:
   --url URL           HTTP/SSE server URL

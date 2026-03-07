@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/minimcp/minimcp/internal/config"
 )
@@ -134,21 +135,25 @@ func extractPassthrough(value any, keys []string) map[string]any {
 }
 
 // truncateAtBoundary cuts at a word/sentence boundary near limit.
+// The boundary searches are UTF-8 safe because '.', '\n', and ' ' are
+// single-byte ASCII values that never appear as UTF-8 continuation bytes.
+// The final fallback walks back to avoid splitting a multi-byte rune.
 func truncateAtBoundary(s string, limit int) string {
 	if limit >= len(s) {
 		return s
 	}
-	// Try to end at a sentence boundary
 	for i := limit; i > limit-100 && i > 0; i-- {
 		if s[i] == '.' || s[i] == '\n' {
 			return s[:i+1]
 		}
 	}
-	// Fall back to word boundary
 	for i := limit; i > limit-50 && i > 0; i-- {
 		if s[i] == ' ' {
 			return s[:i]
 		}
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
 	}
 	return s[:limit]
 }

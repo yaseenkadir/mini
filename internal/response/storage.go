@@ -17,6 +17,7 @@ type Store struct {
 	budgetBytes int64
 	usedBytes   int64
 	mu          sync.Mutex
+	closeOnce   sync.Once
 	files       []storedFile
 	done        chan struct{}
 }
@@ -44,7 +45,7 @@ func NewStore(dir string, ttl time.Duration, budgetMB int, cleanupInterval time.
 }
 
 func (s *Store) Close() {
-	close(s.done)
+	s.closeOnce.Do(func() { close(s.done) })
 }
 
 // loadExisting scans the dir on startup, evicts expired files from previous
@@ -174,7 +175,8 @@ func (s *Store) evictExpired() {
 // Returns the slim path (what agents should read).
 func (s *Store) WritePair(slimData map[string]any, rawJSON []byte) (string, error) {
 	rawJSON = prettyJSON(rawJSON)
-	s.evictIfNeeded(int64(len(rawJSON)))
+	slimJSON, _ := json.MarshalIndent(slimData, "", "  ")
+	s.evictIfNeeded(int64(len(rawJSON) + len(slimJSON)))
 
 	now := time.Now().UTC()
 	base := fmt.Sprintf("%s%03d", now.Format(tsLayout), now.Nanosecond()/1_000_000)
@@ -185,32 +187,13 @@ func (s *Store) openPair(base string, slimData map[string]any, rawJSON []byte) (
 	for _, b := range []string{base, fmt.Sprintf("%s%d", base, time.Now().Nanosecond())} {
 		slimPath := filepath.Join(s.dir, b+".json")
 		rawPath := filepath.Join(s.dir, b+".raw.json")
-
-		if meta, ok := slimData["_meta"].(map[string]any); ok {
-			meta["raw"] = rawPath
-		}
-		slimJSON, _ := json.MarshalIndent(slimData, "", "  ")
-
-		f, err := os.OpenFile(slimPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		size, err := s.writePairFiles(slimPath, rawPath, slimData, rawJSON)
 		if os.IsExist(err) {
 			continue
 		}
 		if err != nil {
-			return "", fmt.Errorf("write slim: %w", err)
+			return "", err
 		}
-		if _, werr := f.Write(slimJSON); werr != nil {
-			f.Close()
-			os.Remove(slimPath)
-			return "", fmt.Errorf("write slim: %w", werr)
-		}
-		f.Close()
-
-		if err := os.WriteFile(rawPath, rawJSON, 0600); err != nil {
-			os.Remove(slimPath)
-			return "", fmt.Errorf("write raw: %w", err)
-		}
-
-		size := int64(len(slimJSON) + len(rawJSON))
 		s.mu.Lock()
 		s.files = append(s.files, storedFile{path: slimPath, rawPath: rawPath, size: size, expires: time.Now().Add(s.ttl)})
 		s.usedBytes += size
@@ -218,6 +201,28 @@ func (s *Store) openPair(base string, slimData map[string]any, rawJSON []byte) (
 		return slimPath, nil
 	}
 	return "", fmt.Errorf("write pair: name collision for %s", base)
+}
+
+func (s *Store) writePairFiles(slimPath, rawPath string, slimData map[string]any, rawJSON []byte) (int64, error) {
+	if meta, ok := slimData["_meta"].(map[string]any); ok {
+		meta["raw"] = rawPath
+	}
+	slimJSON, _ := json.MarshalIndent(slimData, "", "  ")
+	f, err := os.OpenFile(slimPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return 0, err
+	}
+	if _, werr := f.Write(slimJSON); werr != nil {
+		f.Close()
+		os.Remove(slimPath)
+		return 0, fmt.Errorf("write slim: %w", werr)
+	}
+	f.Close()
+	if err := os.WriteFile(rawPath, rawJSON, 0600); err != nil {
+		os.Remove(slimPath)
+		return 0, fmt.Errorf("write raw: %w", err)
+	}
+	return int64(len(slimJSON) + len(rawJSON)), nil
 }
 
 func prettyJSON(b []byte) []byte {

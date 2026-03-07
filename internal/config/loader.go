@@ -4,9 +4,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
+
+// ValidServerName matches the allowed character set for server names used in
+// file paths. This is enforced at all input boundaries to prevent path traversal.
+var ValidServerName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+// ValidToolName matches tool names: alphanumeric, underscores, hyphens, dots.
+// Dots allow namespaced tools (e.g. "issues.list") but prevent path traversal.
+var ValidToolName = regexp.MustCompile(`^[a-zA-Z0-9_./-]+$`)
 
 func Load(configDir string) (*Config, []ServerConfig, error) {
 	cfg, err := loadMainConfig(configDir)
@@ -18,7 +27,7 @@ func Load(configDir string) (*Config, []ServerConfig, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	servers = append(servers, cfg.Servers...)
+	servers = deduplicateServers(append(servers, cfg.Servers...))
 
 	projections, err := loadProjectionConfigs(configDir)
 	if err != nil {
@@ -116,7 +125,56 @@ func loadServerConfig(path string) (*ServerConfig, error) {
 	if err := yaml.Unmarshal(data, &s); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
+	if !ValidServerName.MatchString(s.Name) {
+		return nil, fmt.Errorf("invalid server name %q in %s: must match ^[a-zA-Z0-9_-]+$", s.Name, path)
+	}
 	return &s, nil
+}
+
+// LoadActions reads ~/.minimcp/actions/*.yaml files.
+// Each file defines a single ActionConfig.
+func LoadActions(dir string) ([]ActionConfig, error) {
+	pattern := filepath.Join(dir, "actions", "*.yaml")
+	paths, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, err
+	}
+	var actions []ActionConfig
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", p, err)
+		}
+		var a ActionConfig
+		if err := yaml.Unmarshal(data, &a); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", p, err)
+		}
+		if a.Name == "" {
+			a.Name = filepath.Base(p[:len(p)-5])
+		}
+		if !ValidServerName.MatchString(a.Name) {
+			return nil, fmt.Errorf("action %s: invalid name %q", p, a.Name)
+		}
+		if a.Server != "" && !ValidServerName.MatchString(a.Server) {
+			return nil, fmt.Errorf("action %s: invalid server name %q", p, a.Server)
+		}
+		actions = append(actions, a)
+	}
+	return actions, nil
+}
+
+// deduplicateServers removes later occurrences of servers with the same name.
+// Directory-loaded servers (earlier in slice) take precedence over config.yaml inline servers.
+func deduplicateServers(servers []ServerConfig) []ServerConfig {
+	seen := make(map[string]bool, len(servers))
+	var out []ServerConfig
+	for _, s := range servers {
+		if !seen[s.Name] {
+			seen[s.Name] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func DefaultConfigDir() string {

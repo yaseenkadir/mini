@@ -48,6 +48,19 @@ type Config struct {
 	// LogLevel: debug, info, warn, error. Default: info.
 	LogLevel string `yaml:"log_level"`
 
+	// NoVersionHeader disables the X-Minimcp-Version header on outbound HTTP requests.
+	NoVersionHeader bool `yaml:"no_version_header"`
+
+	// DangerousAllowRuntimeStdio permits add_server to launch arbitrary stdio
+	// subprocesses at runtime. Off by default — stdio transports exec commands
+	// and should only be registered at startup from trusted config files.
+	DangerousAllowRuntimeStdio bool `yaml:"dangerous_allow_runtime_stdio"`
+
+	// DangerousAllowPrivateURLs disables SSRF protection on add_server, allowing
+	// upstream URLs that resolve to private/loopback addresses. Only useful in
+	// test environments where upstreams run on localhost.
+	DangerousAllowPrivateURLs bool `yaml:"dangerous_allow_private_urls"`
+
 	// Servers is a list of upstream MCP server configs (alternative to servers/ dir).
 	Servers []ServerConfig `yaml:"servers,omitempty"`
 }
@@ -102,8 +115,19 @@ type ServerConfig struct {
 	// Projections maps tool name → projection config.
 	Projections map[string]*ProjectionConfig `yaml:"projections,omitempty"`
 
-	// ToolTimeout is the per-call deadline (e.g. "30s"). Default "30s", "0" = no timeout.
+	// ToolTimeout is the per-call deadline (e.g. "30s", "5m"). Default "30s", "0" = no timeout.
+	// Supports long durations for slow tools (e.g. "10m" for AI-powered analysis).
 	ToolTimeout string `yaml:"tool_timeout,omitempty"`
+
+	// HTTPClientTimeout is the hard deadline on the HTTP transport connection, applied
+	// independently of ToolTimeout as a network-level backstop. Default "10m".
+	// Set to "0" to disable (not recommended for production).
+	HTTPClientTimeout string `yaml:"http_client_timeout,omitempty"`
+
+	// MaxPendingRequests is the max number of concurrent in-flight calls to this
+	// upstream. New requests beyond this limit are rejected immediately with an
+	// error rather than queuing. 0 means unlimited (default).
+	MaxPendingRequests int `yaml:"max_pending_requests,omitempty"`
 
 	// Enabled defaults to true.
 	Enabled *bool `yaml:"enabled,omitempty"`
@@ -148,6 +172,29 @@ const (
 	PermProtected PermissionLevel = "protected"
 	PermHidden    PermissionLevel = "hidden"
 )
+
+// ActionConfig defines a virtual tool that pre-fills arguments for a real tool.
+// Actions live in ~/.minimcp/actions/<name>.yaml.
+type ActionConfig struct {
+	// Name is the virtual tool name (without server prefix).
+	Name string `yaml:"name"`
+
+	// Description shown in list output.
+	Description string `yaml:"description"`
+
+	// Server is the upstream to delegate to.
+	Server string `yaml:"server"`
+
+	// Tool is the real tool name on the upstream server.
+	Tool string `yaml:"tool"`
+
+	// DefaultArgs are merged with call-time args (call-time wins on conflicts).
+	// Values support ${ENV_VAR} expansion.
+	DefaultArgs map[string]any `yaml:"default_args,omitempty"`
+
+	// Permission overrides the target tool's permission. Default: inherit.
+	Permission string `yaml:"permission,omitempty"`
+}
 
 // ProjectionConfig defines how to trim tool responses.
 type ProjectionConfig struct {

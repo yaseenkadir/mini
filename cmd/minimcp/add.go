@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/minimcp/minimcp/internal/config"
 )
 
 type stringSlice []string
@@ -64,6 +66,9 @@ func runRemove(configDir string, args []string) {
 	if len(args) == 0 {
 		fatalf("usage: minimcp rm NAME")
 	}
+	if !config.ValidServerName.MatchString(args[0]) {
+		fatalf("invalid server name %q: must match ^[a-zA-Z0-9_-]+$", args[0])
+	}
 	path := filepath.Join(configDir, "servers", args[0]+".yaml")
 	if err := os.Remove(path); err != nil {
 		fatalf("remove %s: %v", path, err)
@@ -80,7 +85,16 @@ type claudeMCPEntry struct {
 	Headers map[string]string `json:"headers"`
 }
 
+const maxClaudeConfigBytes = 10 << 20 // 10 MB
+
 func importFromClaude(configDir, path string) {
+	info, err := os.Stat(path)
+	if err != nil {
+		fatalf("stat %s: %v", path, err)
+	}
+	if info.Size() > maxClaudeConfigBytes {
+		fatalf("%s is too large (%d bytes); expected a Claude config file", path, info.Size())
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		fatalf("read %s: %v", path, err)
@@ -93,19 +107,7 @@ func importFromClaude(configDir, path string) {
 	}
 
 	for name, entry := range servers {
-		sc := serverYAML{Name: name}
-		if entry.URL != "" || entry.Type == "http" || entry.Type == "sse" {
-			sc.Transport = "http"
-			sc.URL = entry.URL
-			sc.Headers = entry.Headers
-		} else {
-			sc.Command = entry.Command
-			sc.Args = entry.Args
-			for k, v := range entry.Env {
-				sc.Env = append(sc.Env, k+"="+v)
-			}
-		}
-		writeServerYAML(configDir, name, sc)
+		writeServerYAML(configDir, name, claudeEntryToServer(name, entry))
 	}
 	fmt.Println("tip: replace any literal tokens in headers with ${ENV_VAR} references")
 }
@@ -136,6 +138,8 @@ func extractClaudeMCPServers(data []byte) map[string]claudeMCPEntry {
 		for name, entry := range proj.McpServers {
 			if _, exists := merged[name]; !exists {
 				merged[name] = entry
+			} else {
+				fmt.Fprintf(os.Stderr, "warning: duplicate server name %q across projects — keeping first seen\n", name)
 			}
 		}
 	}
@@ -158,7 +162,26 @@ type permissionsYAML struct {
 	Hidden    []string `yaml:"hidden,omitempty"`
 }
 
+func claudeEntryToServer(name string, entry claudeMCPEntry) serverYAML {
+	sc := serverYAML{Name: name}
+	if entry.URL != "" || entry.Type == "http" || entry.Type == "sse" {
+		sc.Transport = "http"
+		sc.URL = entry.URL
+		sc.Headers = entry.Headers
+	} else {
+		sc.Command = entry.Command
+		sc.Args = entry.Args
+		for k, v := range entry.Env {
+			sc.Env = append(sc.Env, k+"="+v)
+		}
+	}
+	return sc
+}
+
 func writeServerYAML(configDir, name string, sc serverYAML) {
+	if !config.ValidServerName.MatchString(name) {
+		fatalf("invalid server name %q: must match ^[a-zA-Z0-9_-]+$", name)
+	}
 	dir := filepath.Join(configDir, "servers")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		fatalf("create servers dir: %v", err)

@@ -177,10 +177,6 @@ func noiseField(key string, val any) bool {
 
 func noiseValue(v any) bool {
 	switch sv := v.(type) {
-	case bool:
-		return !sv
-	case float64:
-		return sv == 0
 	case string:
 		return sv == ""
 	case nil:

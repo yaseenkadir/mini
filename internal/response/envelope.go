@@ -25,7 +25,7 @@ func (b *Builder) Build(server, tool string, raw json.RawMessage, data any, elid
 		Passthrough: nilIfEmptyMap(passthrough),
 	}
 
-	if rawTokens > b.inlineThreshold {
+	if summaryTokens > b.inlineThreshold {
 		slim := Slimify(data)
 		path, err := b.store.WritePair(slim, raw)
 		if err != nil {
