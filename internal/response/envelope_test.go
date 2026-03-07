@@ -1,0 +1,179 @@
+package response_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/minimcp/minimcp/internal/response"
+)
+
+func newTestStore(t *testing.T) *response.Store {
+	t.Helper()
+	dir := t.TempDir()
+	store, err := response.NewStore(dir, 15*time.Minute, 200, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+func TestInlineSmallResponse(t *testing.T) {
+	store := newTestStore(t)
+	builder := response.NewBuilder(store, 500)
+
+	raw := json.RawMessage(`{"status":"ok","id":"abc"}`)
+	data := map[string]any{"status": "ok", "id": "abc"}
+
+	env, _, err := builder.Build("ci", "getStatus", raw, data, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if env.File != nil {
+		t.Error("inline responses should not have a file path")
+	}
+}
+
+func TestFileWrittenForLargeResponse(t *testing.T) {
+	store := newTestStore(t)
+	builder := response.NewBuilder(store, 5) // tiny threshold
+
+	raw := json.RawMessage(`{"status":"ok","body":"this is a large response with lots of text content that exceeds the threshold"}`)
+	data := map[string]any{"status": "ok"}
+
+	env, _, err := builder.Build("ci", "getPage", raw, data, []string{"body"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if env.File == nil {
+		t.Fatal("expected file path for large response")
+	}
+	if _, err := os.Stat(*env.File); os.IsNotExist(err) {
+		t.Errorf("response file does not exist: %s", *env.File)
+	}
+}
+
+func TestElidedKeys(t *testing.T) {
+	store := newTestStore(t)
+	builder := response.NewBuilder(store, 5)
+
+	raw := json.RawMessage(`{"a":1,"b":2,"c":3}`)
+	data := map[string]any{"a": 1}
+	elided := []string{"b", "c"}
+
+	env, _, err := builder.Build("s", "t", raw, data, elided, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(env.Elided) != 2 {
+		t.Errorf("expected 2 elided keys, got %v", env.Elided)
+	}
+}
+
+func TestCallStatsReduction(t *testing.T) {
+	store := newTestStore(t)
+	builder := response.NewBuilder(store, 5)
+
+	raw := json.RawMessage(`{"status":"ok","body":"this is a large response with lots of text content that exceeds the threshold"}`)
+	data := map[string]any{"status": "ok"}
+
+	_, stats, err := builder.Build("ci", "getPage", raw, data, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if stats.RawTokens == 0 {
+		t.Error("expected non-zero raw token count")
+	}
+	if stats.SummaryTokens >= stats.RawTokens {
+		t.Errorf("summary should be smaller: summary=%d raw=%d", stats.SummaryTokens, stats.RawTokens)
+	}
+	if stats.ReductionPct() <= 0 {
+		t.Errorf("expected positive reduction, got %.1f%%", stats.ReductionPct())
+	}
+}
+
+func TestBuildError(t *testing.T) {
+	env := response.BuildError("auth_expired", "Token expired", true, "Run: minimcp auth refresh ci")
+	if env.OK {
+		t.Error("error envelope should have OK=false")
+	}
+	if env.Error != "auth_expired" {
+		t.Errorf("unexpected error code: %s", env.Error)
+	}
+	if !env.Retryable {
+		t.Error("expected retryable=true")
+	}
+}
+
+func TestTokenEstimation(t *testing.T) {
+	tokens := response.EstimateTokensRaw([]byte(`{"a":"b"}`))
+	if tokens == 0 {
+		t.Error("expected non-zero token estimate")
+	}
+}
+
+func TestTimestampFilenames(t *testing.T) {
+	store := newTestStore(t)
+	raw, _ := json.Marshal(map[string]any{"x": "y"})
+	path, err := store.WriteRaw(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(path)
+	// name must be 17-char timestamp (YYYYMMDDHHMMSSMMM) + ".json"
+	if len(name) != 17+len(".json") {
+		t.Errorf("unexpected filename format: %s", name)
+	}
+	if filepath.Ext(name) != ".json" {
+		t.Errorf("expected .json extension: %s", name)
+	}
+}
+
+func TestLoadExistingSkipsExpired(t *testing.T) {
+	dir := t.TempDir()
+
+	tsName := func(t time.Time) string {
+		return fmt.Sprintf("%s%03d.json", t.UTC().Format("20060102150405"), t.UTC().Nanosecond()/1_000_000)
+	}
+
+	// Write a file with a timestamp that's already expired (2 hours ago)
+	expired := tsName(time.Now().Add(-2 * time.Hour))
+	os.WriteFile(filepath.Join(dir, expired), []byte(`{"old":true}`), 0600)
+
+	// Write a file with a current timestamp
+	fresh := tsName(time.Now())
+	os.WriteFile(filepath.Join(dir, fresh), []byte(`{"new":true}`), 0600)
+
+	// Store with 1h TTL — expired file should be deleted on load
+	store, _ := response.NewStore(dir, time.Hour, 200, time.Hour)
+	defer store.Close()
+
+	count, _ := store.Stats()
+	if count != 1 {
+		t.Errorf("expected 1 survivor after load, got %d", count)
+	}
+	if _, err := os.Stat(filepath.Join(dir, expired)); !os.IsNotExist(err) {
+		t.Error("expired file should have been deleted")
+	}
+}
+
+func TestStoreDiskBudget(t *testing.T) {
+	dir := t.TempDir()
+	store, _ := response.NewStore(dir, time.Hour, 0, time.Hour)
+
+	raw, _ := json.Marshal(map[string]any{"x": "y"})
+	for range 5 {
+		store.WriteRaw(raw)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) > 2 {
+		t.Errorf("expected at most 2 files under budget, got %d", len(entries))
+	}
+}

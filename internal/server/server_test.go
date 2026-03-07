@@ -1,0 +1,240 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"testing"
+
+	"github.com/minimcp/minimcp/internal/config"
+	"github.com/minimcp/minimcp/internal/server"
+	"github.com/minimcp/minimcp/internal/transport"
+)
+
+func newTestServer(t *testing.T) *server.Server {
+	t.Helper()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return server.New(config.DefaultConfig(), logger)
+}
+
+func fakeConn(tools ...string) *transport.FakeConnection {
+	defs := make([]transport.ToolDefinition, len(tools))
+	for i, name := range tools {
+		defs[i] = transport.ToolDefinition{
+			Name:        name,
+			Description: "desc for " + name,
+			InputSchema: json.RawMessage(`{"type":"object"}`),
+		}
+	}
+	return &transport.FakeConnection{Tools: defs, Responses: make(map[string]json.RawMessage)}
+}
+
+func rpc(method string, params any) []byte {
+	p, _ := json.Marshal(params)
+	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": json.RawMessage(p)}
+	b, _ := json.Marshal(req)
+	return append(b, '\n')
+}
+
+func callTool(name string, args any) []byte {
+	a, _ := json.Marshal(args)
+	return rpc("tools/call", map[string]any{"name": name, "arguments": json.RawMessage(a)})
+}
+
+func parseResponse(t *testing.T, data []byte) map[string]any {
+	t.Helper()
+	var resp map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(data), &resp); err != nil {
+		t.Fatalf("parse response: %v\nraw: %s", err, data)
+	}
+	return resp
+}
+
+func serve(t *testing.T, srv *server.Server, input []byte) map[string]any {
+	t.Helper()
+	ctx := context.Background()
+	in := bytes.NewReader(input)
+	var out bytes.Buffer
+
+	// Run initialize first so MCP handshake is complete
+	initReq := rpc("initialize", map[string]any{
+		"protocolVersion": "2024-11-05",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "test", "version": "0"},
+	})
+	fullInput := append(initReq, input...)
+	in = bytes.NewReader(fullInput)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- srv.Serve(ctx, in, &out)
+	}()
+	<-done
+
+	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n"))
+	if len(lines) < 2 {
+		t.Fatalf("expected at least 2 response lines, got: %s", out.String())
+	}
+	// Last line is the response to our actual call
+	return parseResponse(t, lines[len(lines)-1])
+}
+
+func toolResultText(t *testing.T, resp map[string]any) string {
+	t.Helper()
+	if errVal := resp["error"]; errVal != nil {
+		t.Logf("rpc error: %v", errVal)
+	}
+	result, ok := resp["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing result in response: %v", resp)
+	}
+	content, ok := result["content"].([]any)
+	if !ok || len(content) == 0 {
+		t.Fatalf("no content in result: %v", result)
+	}
+	return content[0].(map[string]any)["text"].(string)
+}
+
+func TestInitialize(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	in := bytes.NewReader(rpc("initialize", map[string]any{
+		"protocolVersion": "2024-11-05",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "test", "version": "0"},
+	}))
+	var out bytes.Buffer
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx, in, &out) }()
+	<-done
+
+	resp := parseResponse(t, out.Bytes())
+	result := resp["result"].(map[string]any)
+	if result["protocolVersion"] != "2024-11-05" {
+		t.Errorf("unexpected protocol version: %v", result["protocolVersion"])
+	}
+}
+
+func TestDiscoverEmpty(t *testing.T) {
+	srv := newTestServer(t)
+	resp := serve(t, srv, callTool("discover", map[string]any{}))
+
+	text := toolResultText(t, resp)
+	var results []any
+	if err := json.Unmarshal([]byte(text), &results); err != nil {
+		t.Fatalf("discover result not JSON array: %v\n%s", err, text)
+	}
+	if len(results) != 0 {
+		t.Errorf("expected empty discover, got %d tools", len(results))
+	}
+}
+
+func TestDiscoverListsTools(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	sc := config.ServerConfig{Name: "ci"}
+	srv.AddConnection(ctx, sc, fakeConn("getBuild", "listPipelines"))
+
+	resp := serve(t, srv, callTool("discover", map[string]any{}))
+	text := toolResultText(t, resp)
+
+	var results []map[string]any
+	json.Unmarshal([]byte(text), &results)
+
+	if len(results) != 2 {
+		t.Errorf("expected 2 tools, got %d", len(results))
+	}
+}
+
+func TestDiscoverSearch(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	sc := config.ServerConfig{Name: "ci"}
+	srv.AddConnection(ctx, sc, fakeConn("getBuild", "listPipelines"))
+
+	resp := serve(t, srv, callTool("discover", map[string]any{"query": "build"}))
+	text := toolResultText(t, resp)
+
+	var results []map[string]any
+	json.Unmarshal([]byte(text), &results)
+
+	if len(results) != 1 {
+		t.Errorf("expected 1 search result, got %d", len(results))
+	}
+	if results[0]["name"] != "ci.getBuild" {
+		t.Errorf("unexpected result: %v", results[0]["name"])
+	}
+}
+
+func TestExecuteRoutesToUpstream(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	fake := fakeConn("getBuild")
+	fake.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"build ok"}]}`)
+	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, fake)
+
+	resp := serve(t, srv, callTool("execute", map[string]any{
+		"server": "ci",
+		"tool":   "getBuild",
+		"params": map[string]any{"id": "123"},
+	}))
+
+	if resp["error"] != nil {
+		t.Fatalf("unexpected error: %v", resp["error"])
+	}
+}
+
+func TestExecuteRejectsProtectedTools(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	perm := &config.PermissionsConfig{Protected: []string{"deleteProject"}}
+	sc := config.ServerConfig{Name: "ci", Permissions: perm}
+	srv.AddConnection(ctx, sc, fakeConn("deleteProject"))
+
+	resp := serve(t, srv, callTool("execute", map[string]any{
+		"server": "ci",
+		"tool":   "deleteProject",
+		"params": map[string]any{},
+	}))
+
+	text := toolResultText(t, resp)
+	if text == "" {
+		t.Fatal("expected error message in content")
+	}
+	// Should mention execute_protected
+	if !bytes.Contains([]byte(text), []byte("execute_protected")) {
+		t.Errorf("error should mention execute_protected, got: %s", text)
+	}
+}
+
+func TestExecuteUnknownServer(t *testing.T) {
+	srv := newTestServer(t)
+	resp := serve(t, srv, callTool("execute", map[string]any{
+		"server": "nobody",
+		"tool":   "doThing",
+		"params": map[string]any{},
+	}))
+	text := toolResultText(t, resp)
+	if text == "" {
+		t.Fatal("expected error content")
+	}
+}
+
+func TestConfigureStatus(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, fakeConn("getBuild", "listBuilds"))
+
+	resp := serve(t, srv, callTool("configure", map[string]any{"action": "status"}))
+	text := toolResultText(t, resp)
+
+	var status map[string]any
+	if err := json.Unmarshal([]byte(text), &status); err != nil {
+		t.Fatalf("status not JSON: %v\n%s", err, text)
+	}
+	if status["servers"] == nil {
+		t.Error("expected servers in status")
+	}
+}

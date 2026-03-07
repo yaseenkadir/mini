@@ -1,0 +1,132 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/minimcp/minimcp/internal/config"
+	"github.com/minimcp/minimcp/internal/transport"
+)
+
+// connError wraps transport-level errors so callers can distinguish them from
+// tool-level errors and trigger reconnect logic.
+type connError struct{ err error }
+
+func (e connError) Error() string { return e.err.Error() }
+func (e connError) Unwrap() error { return e.err }
+
+func isConnError(err error) bool {
+	var ce connError
+	return errors.As(err, &ce)
+}
+
+type upstreamServer struct {
+	cfg      config.ServerConfig
+	mu       sync.RWMutex // protects conn during reconnect
+	conn     transport.Connection
+	doneOnce sync.Once
+	done     chan struct{} // closed on removal/shutdown to stop reconnect loop
+
+	reconnecting atomic.Bool
+
+	calls      atomic.Int64
+	errs       atomic.Int64
+	lastCallAt atomic.Pointer[time.Time]
+	lastErrMsg atomic.Pointer[string]
+}
+
+func (u *upstreamServer) shutdown() {
+	u.doneOnce.Do(func() { close(u.done) })
+}
+
+func (u *upstreamServer) callTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
+	params, err := json.Marshal(transport.ToolCallParams{Name: toolName, Arguments: args})
+	if err != nil {
+		return nil, fmt.Errorf("marshal params: %w", err)
+	}
+
+	u.calls.Add(1)
+	now := time.Now()
+	u.lastCallAt.Store(&now)
+
+	u.mu.RLock()
+	raw, err := u.conn.Call(ctx, "tools/call", params)
+	u.mu.RUnlock()
+
+	if err != nil {
+		u.errs.Add(1)
+		msg := err.Error()
+		u.lastErrMsg.Store(&msg)
+		return nil, connError{err}
+	}
+
+	result, toolErr := extractContent(raw)
+	if toolErr != nil {
+		u.errs.Add(1)
+		msg := toolErr.Error()
+		u.lastErrMsg.Store(&msg)
+	}
+	return result, toolErr
+}
+
+func (u *upstreamServer) stats() map[string]any {
+	st := map[string]any{
+		"calls":  u.calls.Load(),
+		"errors": u.errs.Load(),
+	}
+	if t := u.lastCallAt.Load(); t != nil {
+		st["last_call"] = t.Format(time.RFC3339)
+	}
+	if msg := u.lastErrMsg.Load(); msg != nil && *msg != "" {
+		st["last_error"] = *msg
+	}
+	if u.reconnecting.Load() {
+		st["status"] = "reconnecting"
+	} else {
+		st["status"] = "connected"
+	}
+	return st
+}
+
+// extractContent unwraps the MCP tools/call response envelope.
+// MCP returns: {"content":[{"type":"text","text":"..."}],"isError":false}
+// We return the combined text as raw JSON if parseable, else as a JSON string.
+func extractContent(raw json.RawMessage) (json.RawMessage, error) {
+	var result transport.ToolCallResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return raw, nil // not a standard tools/call result, pass through
+	}
+
+	if result.IsError {
+		return nil, fmt.Errorf("tool returned error: %s", joinTextContent(result.Content))
+	}
+
+	text := joinTextContent(result.Content)
+	trimmed := strings.TrimSpace(text)
+
+	if json.Valid([]byte(trimmed)) {
+		return json.RawMessage(trimmed), nil
+	}
+
+	b, err := json.Marshal(trimmed)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func joinTextContent(items []transport.ContentItem) string {
+	var parts []string
+	for _, item := range items {
+		if item.Type == "text" && item.Text != "" {
+			parts = append(parts, item.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
