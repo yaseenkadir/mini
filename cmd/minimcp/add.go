@@ -71,35 +71,33 @@ func runRemove(configDir string, args []string) {
 	fmt.Printf("removed %s\n", args[0])
 }
 
+type claudeMCPEntry struct {
+	Type    string            `json:"type"`
+	Command string            `json:"command"`
+	Args    []string          `json:"args"`
+	Env     map[string]string `json:"env"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+}
+
 func importFromClaude(configDir, path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		fatalf("read %s: %v", path, err)
 	}
 
-	var claude struct {
-		McpServers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-			Env     map[string]string `json:"env"`
-			URL     string   `json:"url"`
-			Type    string   `json:"type"`
-		} `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(data, &claude); err != nil {
-		fatalf("parse %s: %v", path, err)
-	}
-
-	if len(claude.McpServers) == 0 {
+	servers := extractClaudeMCPServers(data)
+	if len(servers) == 0 {
 		fmt.Println("no mcpServers found in config")
 		return
 	}
 
-	for name, entry := range claude.McpServers {
+	for name, entry := range servers {
 		sc := serverYAML{Name: name}
-		if entry.URL != "" || entry.Type == "sse" || entry.Type == "http" {
+		if entry.URL != "" || entry.Type == "http" || entry.Type == "sse" {
 			sc.Transport = "http"
 			sc.URL = entry.URL
+			sc.Headers = entry.Headers
 		} else {
 			sc.Command = entry.Command
 			sc.Args = entry.Args
@@ -109,6 +107,39 @@ func importFromClaude(configDir, path string) {
 		}
 		writeServerYAML(configDir, name, sc)
 	}
+	fmt.Println("tip: replace any literal tokens in headers with ${ENV_VAR} references")
+}
+
+// extractClaudeMCPServers handles both Claude Desktop (top-level mcpServers)
+// and Claude Code (~/.claude.json, projects[path].mcpServers) formats.
+func extractClaudeMCPServers(data []byte) map[string]claudeMCPEntry {
+	// Try Claude Desktop format first
+	var desktop struct {
+		McpServers map[string]claudeMCPEntry `json:"mcpServers"`
+	}
+	if json.Unmarshal(data, &desktop) == nil && len(desktop.McpServers) > 0 {
+		return desktop.McpServers
+	}
+
+	// Try Claude Code format: projects[path].mcpServers
+	var claudeCode struct {
+		Projects map[string]struct {
+			McpServers map[string]claudeMCPEntry `json:"mcpServers"`
+		} `json:"projects"`
+	}
+	if json.Unmarshal(data, &claudeCode) != nil {
+		return nil
+	}
+
+	merged := map[string]claudeMCPEntry{}
+	for _, proj := range claudeCode.Projects {
+		for name, entry := range proj.McpServers {
+			if _, exists := merged[name]; !exists {
+				merged[name] = entry
+			}
+		}
+	}
+	return merged
 }
 
 type serverYAML struct {
