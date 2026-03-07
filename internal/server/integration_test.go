@@ -48,7 +48,7 @@ func TestWithRealFilesystemMCP(t *testing.T) {
 	}
 
 	t.Run("discover lists filesystem tools", func(t *testing.T) {
-		resp := serve(t, srv, callTool("discover", map[string]any{}))
+		resp := serve(t, srv, callTool("list", map[string]any{}))
 		text := toolResultText(t, resp)
 
 		var tools []map[string]any
@@ -65,7 +65,7 @@ func TestWithRealFilesystemMCP(t *testing.T) {
 	})
 
 	t.Run("execute list_directory returns envelope", func(t *testing.T) {
-		resp := serve(t, srv, callTool("execute", map[string]any{
+		resp := serve(t, srv, callTool("exec", map[string]any{
 			"server": "fs",
 			"tool":   "list_directory",
 			"params": map[string]any{"path": allowedDir},
@@ -83,21 +83,21 @@ func TestWithRealFilesystemMCP(t *testing.T) {
 		}
 	})
 
-	t.Run("execute write_file rejected without execute_protected", func(t *testing.T) {
-		resp := serve(t, srv, callTool("execute", map[string]any{
+	t.Run("execute write_file rejected without exec_protected", func(t *testing.T) {
+		resp := serve(t, srv, callTool("exec", map[string]any{
 			"server": "fs",
 			"tool":   "write_file",
 			"params": map[string]any{"path": "/tmp/test.txt", "content": "hello"},
 		}))
 
 		text := toolResultText(t, resp)
-		if !strings.Contains(text, "execute_protected") {
-			t.Errorf("expected execute_protected error, got: %s", text)
+		if !strings.Contains(text, "exec_protected") {
+			t.Errorf("expected exec_protected error, got: %s", text)
 		}
 	})
 
 	t.Run("discover detail returns schema", func(t *testing.T) {
-		resp := serve(t, srv, callTool("discover", map[string]any{
+		resp := serve(t, srv, callTool("list", map[string]any{
 			"tool":   "fs.list_directory",
 			"detail": true,
 		}))
@@ -128,7 +128,7 @@ func TestWithRealFilesystemMCP(t *testing.T) {
 }
 
 // TestWithRealFilesystemMCP_WriteProtected verifies that write operations
-// go through execute_protected with approval.
+// go through exec_protected with approval.
 func TestWithRealFilesystemMCP_WriteProtected(t *testing.T) {
 	if _, err := exec.LookPath("npx"); err != nil {
 		t.Skip("npx not available")
@@ -142,7 +142,6 @@ func TestWithRealFilesystemMCP_WriteProtected(t *testing.T) {
 	cfg.ResponseDir = t.TempDir()
 
 	srv := server.New(cfg, logger)
-	srv.SetApprovalHandler(approvalFor(t))
 	defer srv.Close()
 
 	tmpDir := realPath(t, t.TempDir())
@@ -159,7 +158,7 @@ func TestWithRealFilesystemMCP_WriteProtected(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "hello.txt")
-	resp := serve(t, srv, callTool("execute_protected", map[string]any{
+	resp := serve(t, srv, callTool("exec_protected", map[string]any{
 		"server": "fs",
 		"tool":   "write_file",
 		"params": map[string]any{"path": testFile, "content": "hello from minimcp"},
@@ -194,12 +193,3 @@ func realPath(t *testing.T, path string) string {
 }
 
 
-// approvalFor returns an auto-approve handler that logs approvals during testing.
-type testApprover struct{ t *testing.T }
-
-func approvalFor(t *testing.T) *testApprover { return &testApprover{t} }
-
-func (a *testApprover) RequestApproval(_ context.Context, server, tool string, params map[string]any) error {
-	a.t.Logf("[approval] auto-approving %s.%s params=%v", server, tool, params)
-	return nil
-}

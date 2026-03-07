@@ -55,7 +55,7 @@ func TestListDirectoryNonEmpty(t *testing.T) {
 
 	srv := fsServer(t, dir)
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "fs", "tool": "list_directory", "params": map[string]any{"path": dir},
 	}))
 	text := toolResultText(t, resp)
@@ -90,7 +90,7 @@ func TestLinesFormatWithRealFS(t *testing.T) {
 		"projection": map[string]any{"format": "lines"},
 	}))
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "fs", "tool": "list_directory", "params": map[string]any{"path": dir},
 	}))
 	text := toolResultText(t, resp)
@@ -113,7 +113,7 @@ func TestReadFileTruncation(t *testing.T) {
 
 	srv := fsServer(t, dir)
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "fs", "tool": "read_file", "params": map[string]any{"path": filepath.Join(dir, "big.txt")},
 	}))
 	text := toolResultText(t, resp)
@@ -170,7 +170,7 @@ func TestProjectionExcludeFields(t *testing.T) {
 		"projection": map[string]any{"include": []string{"name", "size"}},
 	}))
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "fs", "tool": "get_file_info", "params": map[string]any{},
 	}))
 	text := toolResultText(t, resp)
@@ -223,7 +223,7 @@ func TestMultipleServers(t *testing.T) {
 	}
 
 	// Both servers should appear in discover
-	resp := serve(t, srv, callTool("discover", map[string]any{}))
+	resp := serve(t, srv, callTool("list", map[string]any{}))
 	text := toolResultText(t, resp)
 	var tools []map[string]any
 	json.Unmarshal([]byte(text), &tools)
@@ -242,7 +242,7 @@ func TestMultipleServers(t *testing.T) {
 	}
 
 	// List dir1 via fs1 — should only see from_server1.txt
-	resp1 := serve(t, srv, callTool("execute", map[string]any{
+	resp1 := serve(t, srv, callTool("exec", map[string]any{
 		"server": "fs1", "tool": "list_directory", "params": map[string]any{"path": dir1},
 	}))
 	text1 := toolResultText(t, resp1)
@@ -286,7 +286,7 @@ func TestAddRemoveServer(t *testing.T) {
 	}
 
 	// Tools should appear in discover
-	resp = serve(t, srv, callTool("discover", map[string]any{}))
+	resp = serve(t, srv, callTool("list", map[string]any{}))
 	text = toolResultText(t, resp)
 	if !strings.Contains(text, "dynamic_fs") {
 		t.Errorf("expected dynamic_fs tools after add_server: %s", text)
@@ -305,7 +305,7 @@ func TestAddRemoveServer(t *testing.T) {
 	}
 
 	// Tools should be gone
-	resp = serve(t, srv, callTool("discover", map[string]any{}))
+	resp = serve(t, srv, callTool("list", map[string]any{}))
 	text = toolResultText(t, resp)
 	if strings.Contains(text, "dynamic_fs") {
 		t.Errorf("dynamic_fs tools still present after remove_server: %s", text)
@@ -333,7 +333,7 @@ func TestHealthStatsAfterCalls(t *testing.T) {
 	srv.AddConnection(context.Background(), config.ServerConfig{Name: "svc"}, fake)
 
 	for i := 0; i < nCalls; i++ {
-		serve(t, srv, callTool("execute", map[string]any{
+		serve(t, srv, callTool("exec", map[string]any{
 			"server": "svc", "tool": "ping", "params": map[string]any{},
 		}))
 	}
@@ -384,7 +384,7 @@ func TestSlimProjectionMode(t *testing.T) {
 	srv.AddConnection(context.Background(), config.ServerConfig{Name: "svc"}, fake)
 
 	// Without slim: all 10 items
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "svc", "tool": "list_items", "params": map[string]any{},
 	}))
 	textFull := toolResultText(t, resp)
@@ -394,7 +394,7 @@ func TestSlimProjectionMode(t *testing.T) {
 		"action": "set_projection", "server": "svc", "tool": "list_items",
 		"projection": map[string]any{"mode": "slim"},
 	}))
-	resp = serve(t, srv, callTool("execute", map[string]any{
+	resp = serve(t, srv, callTool("exec", map[string]any{
 		"server": "svc", "tool": "list_items", "params": map[string]any{},
 	}))
 	textSlim := toolResultText(t, resp)

@@ -52,7 +52,7 @@ func TestWithGitHubMCP(t *testing.T) {
 	}
 
 	t.Run("discover lists github tools", func(t *testing.T) {
-		resp := serve(t, srv, callTool("discover", map[string]any{}))
+		resp := serve(t, srv, callTool("list", map[string]any{}))
 		text := toolResultText(t, resp)
 
 		var tools []map[string]any
@@ -69,7 +69,7 @@ func TestWithGitHubMCP(t *testing.T) {
 	})
 
 	t.Run("search for issue tools", func(t *testing.T) {
-		resp := serve(t, srv, callTool("discover", map[string]any{"query": "issue"}))
+		resp := serve(t, srv, callTool("list", map[string]any{"query": "issue"}))
 		text := toolResultText(t, resp)
 
 		var tools []map[string]any
@@ -81,7 +81,7 @@ func TestWithGitHubMCP(t *testing.T) {
 	})
 
 	t.Run("get_me returns envelope", func(t *testing.T) {
-		resp := serve(t, srv, callTool("execute", map[string]any{
+		resp := serve(t, srv, callTool("exec", map[string]any{
 			"server": "github",
 			"tool":   "get_me",
 			"params": map[string]any{},
@@ -101,7 +101,7 @@ func TestWithGitHubMCP(t *testing.T) {
 	})
 
 	t.Run("list_issues returns envelope with elided keys", func(t *testing.T) {
-		resp := serve(t, srv, callTool("execute", map[string]any{
+		resp := serve(t, srv, callTool("exec", map[string]any{
 			"server": "github",
 			"tool":   "list_issues",
 			"params": map[string]any{
@@ -121,15 +121,15 @@ func TestWithGitHubMCP(t *testing.T) {
 	})
 
 	t.Run("create_issue blocked on execute", func(t *testing.T) {
-		resp := serve(t, srv, callTool("execute", map[string]any{
+		resp := serve(t, srv, callTool("exec", map[string]any{
 			"server": "github",
 			"tool":   "merge_pull_request",
 			"params": map[string]any{"owner": "x", "repo": "y", "pullNumber": 1},
 		}))
 
 		text := toolResultText(t, resp)
-		if !strings.Contains(text, "execute_protected") {
-			t.Errorf("expected execute_protected error, got: %s", text)
+		if !strings.Contains(text, "exec_protected") {
+			t.Errorf("expected exec_protected error, got: %s", text)
 		}
 		t.Log("correctly blocked create_issue on execute:", text[:min(100, len(text))])
 	})

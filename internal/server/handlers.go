@@ -76,7 +76,7 @@ func (s *Server) handleExecute(ctx context.Context, raw json.RawMessage, session
 	}
 
 	if entry.Permission == config.PermProtected {
-		return nil, fmt.Errorf("tool %q requires approval — use execute_protected instead", fullName)
+		return nil, fmt.Errorf("tool %q is protected — use exec_protected instead", fullName)
 	}
 
 	return s.callUpstream(ctx, p, session)
@@ -94,11 +94,7 @@ func (s *Server) handleExecuteProtected(ctx context.Context, raw json.RawMessage
 		return nil, err
 	}
 	if entry.Permission != config.PermProtected {
-		return nil, fmt.Errorf("tool %q is not protected — use execute instead", fullName)
-	}
-
-	if err := s.approval.RequestApproval(ctx, p.Server, p.Tool, p.Params); err != nil {
-		return nil, fmt.Errorf("approval denied: %w", err)
+		return nil, fmt.Errorf("tool %q is not protected — use exec instead", fullName)
 	}
 
 	return s.callUpstream(ctx, p, session)

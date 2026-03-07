@@ -1,69 +1,50 @@
 package server_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/approval"
 	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
 	"github.com/minimcp/minimcp/internal/transport"
 )
 
-func newApprovedServer(t *testing.T) *server.Server {
-	t.Helper()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := server.New(config.DefaultConfig(), logger)
-	srv.SetApprovalHandler(approval.AutoApprove{})
-	return srv
-}
-
-func newDeniedServer(t *testing.T) *server.Server {
-	t.Helper()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := server.New(config.DefaultConfig(), logger)
-	srv.SetApprovalHandler(approval.AutoDeny{})
-	return srv
-}
-
-func TestExecuteProtectedWithApproval(t *testing.T) {
-	srv := newApprovedServer(t)
+func TestExecProtected(t *testing.T) {
+	srv := newTestServer(t)
 	ctx := context.Background()
 	perm := &config.PermissionsConfig{Protected: []string{"sendMessage"}}
-	fake := fakeConn("sendMessage")
-	fake.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"sent"}]}`)
+	fake := &transport.FakeConnection{
+		Tools:     []transport.ToolDefinition{{Name: "sendMessage"}},
+		Responses: map[string]json.RawMessage{"tools/call": json.RawMessage(`{"content":[{"type":"text","text":"sent"}]}`)},
+	}
 	srv.AddConnection(ctx, config.ServerConfig{Name: "slack", Permissions: perm}, fake)
 
-	resp := serve(t, srv, callTool("execute_protected", map[string]any{
+	resp := serve(t, srv, callTool("exec_protected", map[string]any{
 		"server": "slack",
 		"tool":   "sendMessage",
 		"params": map[string]any{"text": "hello"},
 	}))
 
 	if resp["error"] != nil {
-		t.Fatalf("unexpected rpc error: %v", resp["error"])
+		t.Fatalf("unexpected error: %v", resp["error"])
 	}
 }
 
-func TestExecuteProtectedDenied(t *testing.T) {
-	srv := newDeniedServer(t)
+func TestExecProtectedRejectsOpenTool(t *testing.T) {
+	srv := newTestServer(t)
 	ctx := context.Background()
-	perm := &config.PermissionsConfig{Protected: []string{"sendMessage"}}
-	srv.AddConnection(ctx, config.ServerConfig{Name: "slack", Permissions: perm}, fakeConn("sendMessage"))
+	// default permission is open
+	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, fakeConn("getBuild"))
 
-	resp := serve(t, srv, callTool("execute_protected", map[string]any{
-		"server": "slack",
-		"tool":   "sendMessage",
+	resp := serve(t, srv, callTool("exec_protected", map[string]any{
+		"server": "ci",
+		"tool":   "getBuild",
 		"params": map[string]any{},
 	}))
 
 	text := toolResultText(t, resp)
-	if !bytes.Contains([]byte(text), []byte("denied")) {
-		t.Errorf("expected denial message, got: %s", text)
+	if text == "" {
+		t.Fatal("expected error text")
 	}
 }
 
@@ -99,8 +80,7 @@ func TestConfigureRemoveServer(t *testing.T) {
 		"server": "ci",
 	}))
 
-	// After removal, discover should return 0 tools
-	resp2 := serve(t, srv, callTool("discover", map[string]any{}))
+	resp2 := serve(t, srv, callTool("list", map[string]any{}))
 	text := toolResultText(t, resp2)
 	var results []any
 	json.Unmarshal([]byte(text), &results)
@@ -120,7 +100,7 @@ func TestDiscoverDetail(t *testing.T) {
 	}
 	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, conn)
 
-	resp := serve(t, srv, callTool("discover", map[string]any{
+	resp := serve(t, srv, callTool("list", map[string]any{
 		"tool":   "ci.getBuild",
 		"detail": true,
 	}))

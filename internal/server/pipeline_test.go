@@ -42,7 +42,7 @@ func TestExecuteReturnsEnvelope(t *testing.T) {
 	}
 	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, fake)
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "ci",
 		"tool":   "getBuild",
 		"params": map[string]any{"id": "1234"},
@@ -70,7 +70,7 @@ func TestExecuteInlineForSmallResponse(t *testing.T) {
 	}
 	srv.AddConnection(ctx, config.ServerConfig{Name: "svc"}, fake)
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "svc", "tool": "ping", "params": map[string]any{},
 	}))
 

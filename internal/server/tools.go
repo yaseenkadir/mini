@@ -5,17 +5,17 @@ import "encoding/json"
 // proxyToolSchemas returns the 4 tools minimcp exposes to agents.
 func proxyToolSchemas() []map[string]any {
 	return []map[string]any{
-		discoverSchema(),
-		executeSchema(),
-		executeProtectedSchema(),
+		listSchema(),
+		execSchema(),
+		execProtectedSchema(),
 		configureSchema(),
 	}
 }
 
-func discoverSchema() map[string]any {
+func listSchema() map[string]any {
 	return map[string]any{
-		"name":        "discover",
-		"description": "List or search tools across all connected MCP servers. With no params: compact index. With query: keyword search with schemas. With tool+detail: full schema for one tool.",
+		"name":        "list",
+		"description": "List or search tools across all connected MCP servers. No params: compact index. query: keyword search with schemas. tool+detail: full schema for one tool.",
 		"inputSchema": schema(map[string]any{
 			"query":  prop("string", "Keyword search query"),
 			"tool":   prop("string", "Full tool name (server.tool) for detail lookup"),
@@ -24,22 +24,22 @@ func discoverSchema() map[string]any {
 	}
 }
 
-func executeSchema() map[string]any {
+func execSchema() map[string]any {
 	return map[string]any{
-		"name":        "execute",
-		"description": "Execute a tool on an upstream MCP server. Use for open-permission tools. Protected tools must use execute_protected.",
+		"name":        "exec",
+		"description": "Execute an open-permission tool on an upstream MCP server. Protected tools must use exec_protected.",
 		"inputSchema": schema(map[string]any{
 			"server": prop("string", "Server name"),
-			"tool":   prop("string", "Tool name (without server prefix)"),
+			"tool":   prop("string", "Tool name"),
 			"params": map[string]any{"type": "object", "description": "Tool arguments"},
 		}),
 	}
 }
 
-func executeProtectedSchema() map[string]any {
+func execProtectedSchema() map[string]any {
 	return map[string]any{
-		"name":        "execute_protected",
-		"description": "Execute a protected tool. Pauses for human approval before forwarding to upstream.",
+		"name":        "exec_protected",
+		"description": "Execute a protected tool. Tell the user what you are about to do and why before calling this.",
 		"inputSchema": schema(map[string]any{
 			"server": prop("string", "Server name"),
 			"tool":   prop("string", "Tool name"),

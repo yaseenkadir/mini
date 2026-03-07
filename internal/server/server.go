@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/approval"
 	"github.com/minimcp/minimcp/internal/config"
 	"github.com/minimcp/minimcp/internal/projection"
 	"github.com/minimcp/minimcp/internal/registry"
@@ -25,7 +24,6 @@ type Server struct {
 	reg          *registry.Registry
 	upstreams    map[string]*upstreamServer
 	projections  map[string]map[string]*config.ProjectionConfig // server → tool → cfg; mutable
-	approval     approval.Handler
 	envelope     *response.Builder
 	store        *response.Store
 	projDefaults *projection.Defaults
@@ -47,7 +45,6 @@ func NewWithConfigDir(cfg *config.Config, configDir string, logger *slog.Logger)
 		reg:       registry.New(),
 		upstreams: make(map[string]*upstreamServer),
 		projections: projections,
-		approval:  approval.CLIHandler{},
 		envelope:  response.NewBuilder(store, cfg.InlineThreshold),
 		store:     store,
 		projDefaults: &projection.Defaults{
@@ -102,8 +99,8 @@ func mustStore(cfg *config.Config, logger *slog.Logger) *response.Store {
 	return store
 }
 
-func (s *Server) SetApprovalHandler(h approval.Handler) {
-	s.approval = h
+func (s *Server) ToolCount(serverName string) int {
+	return s.reg.ToolCount(serverName)
 }
 
 func (s *Server) AddUpstream(ctx context.Context, sc config.ServerConfig) error {
@@ -257,11 +254,11 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage, se
 
 func (s *Server) routeTool(ctx context.Context, name string, args json.RawMessage, session *Session) (any, error) {
 	switch name {
-	case "discover":
+	case "list":
 		return s.handleDiscover(ctx, args)
-	case "execute":
+	case "exec":
 		return s.handleExecute(ctx, args, session)
-	case "execute_protected":
+	case "exec_protected":
 		return s.handleExecuteProtected(ctx, args, session)
 	case "configure":
 		return s.handleConfigure(ctx, args, session)

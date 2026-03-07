@@ -40,7 +40,7 @@ func newSrvWithFormat(t *testing.T, format string) *server.Server {
 func TestLinesFormatRendersOneLinePerItem(t *testing.T) {
 	srv := newSrvWithFormat(t, "lines")
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "gh", "tool": "list_issues", "params": map[string]any{},
 	}))
 
@@ -68,7 +68,7 @@ func TestLinesFormatRendersOneLinePerItem(t *testing.T) {
 func TestLinesFormatHasHeader(t *testing.T) {
 	srv := newSrvWithFormat(t, "lines")
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "gh", "tool": "list_issues", "params": map[string]any{},
 	}))
 
@@ -85,7 +85,7 @@ func TestLinesFormatHasHeader(t *testing.T) {
 func TestJSONFormatDefault(t *testing.T) {
 	srv := newSrvWithFormat(t, "json")
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "gh", "tool": "list_issues", "params": map[string]any{},
 	}))
 
@@ -124,7 +124,7 @@ func TestLinesFormatPerToolOverride(t *testing.T) {
 		"projection": map[string]any{"format": "lines"},
 	}))
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "gh", "tool": "list_issues", "params": map[string]any{},
 	}))
 
@@ -155,7 +155,7 @@ func TestHealthStatsInConfigureStatus(t *testing.T) {
 	srv.AddConnection(context.Background(), config.ServerConfig{Name: "svc"}, fake)
 
 	// Make a call to register it in health stats
-	serve(t, srv, callTool("execute", map[string]any{
+	serve(t, srv, callTool("exec", map[string]any{
 		"server": "svc", "tool": "ping", "params": map[string]any{},
 	}))
 
@@ -201,7 +201,7 @@ func TestConnErrorTriggersReconnect(t *testing.T) {
 	// Inject an error after registration so it hits callTool
 	fake.Err = errors.New("simulated connection failure")
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "svc", "tool": "ping", "params": map[string]any{},
 	}))
 

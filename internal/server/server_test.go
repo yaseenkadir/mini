@@ -119,7 +119,7 @@ func TestInitialize(t *testing.T) {
 
 func TestDiscoverEmpty(t *testing.T) {
 	srv := newTestServer(t)
-	resp := serve(t, srv, callTool("discover", map[string]any{}))
+	resp := serve(t, srv, callTool("list", map[string]any{}))
 
 	text := toolResultText(t, resp)
 	var results []any
@@ -137,7 +137,7 @@ func TestDiscoverListsTools(t *testing.T) {
 	sc := config.ServerConfig{Name: "ci"}
 	srv.AddConnection(ctx, sc, fakeConn("getBuild", "listPipelines"))
 
-	resp := serve(t, srv, callTool("discover", map[string]any{}))
+	resp := serve(t, srv, callTool("list", map[string]any{}))
 	text := toolResultText(t, resp)
 
 	var results []map[string]any
@@ -154,7 +154,7 @@ func TestDiscoverSearch(t *testing.T) {
 	sc := config.ServerConfig{Name: "ci"}
 	srv.AddConnection(ctx, sc, fakeConn("getBuild", "listPipelines"))
 
-	resp := serve(t, srv, callTool("discover", map[string]any{"query": "build"}))
+	resp := serve(t, srv, callTool("list", map[string]any{"query": "build"}))
 	text := toolResultText(t, resp)
 
 	var results []map[string]any
@@ -175,7 +175,7 @@ func TestExecuteRoutesToUpstream(t *testing.T) {
 	fake.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"build ok"}]}`)
 	srv.AddConnection(ctx, config.ServerConfig{Name: "ci"}, fake)
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "ci",
 		"tool":   "getBuild",
 		"params": map[string]any{"id": "123"},
@@ -193,7 +193,7 @@ func TestExecuteRejectsProtectedTools(t *testing.T) {
 	sc := config.ServerConfig{Name: "ci", Permissions: perm}
 	srv.AddConnection(ctx, sc, fakeConn("deleteProject"))
 
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "ci",
 		"tool":   "deleteProject",
 		"params": map[string]any{},
@@ -203,15 +203,15 @@ func TestExecuteRejectsProtectedTools(t *testing.T) {
 	if text == "" {
 		t.Fatal("expected error message in content")
 	}
-	// Should mention execute_protected
-	if !bytes.Contains([]byte(text), []byte("execute_protected")) {
-		t.Errorf("error should mention execute_protected, got: %s", text)
+	// Should mention exec_protected
+	if !bytes.Contains([]byte(text), []byte("exec_protected")) {
+		t.Errorf("error should mention exec_protected, got: %s", text)
 	}
 }
 
 func TestExecuteUnknownServer(t *testing.T) {
 	srv := newTestServer(t)
-	resp := serve(t, srv, callTool("execute", map[string]any{
+	resp := serve(t, srv, callTool("exec", map[string]any{
 		"server": "nobody",
 		"tool":   "doThing",
 		"params": map[string]any{},
