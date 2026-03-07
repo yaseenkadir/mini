@@ -1,0 +1,38 @@
+search_issues:
+  include: [issues, total, maxResults, startAt]
+  array_limits:
+    issues: 25
+  depth_limit: 3
+  exclude: [renderedFields, changelog, names, schema, editmeta, operations, versionedRepresentations]
+  string_limits:
+    description: 500
+    summary: 200
+  strip_content: true
+
+get_issue:
+  depth_limit: 4
+  exclude: [renderedFields, changelog, names, schema, editmeta, operations, versionedRepresentations, transitions, watchers]
+  string_limits:
+    description: 2000
+  strip_content: true
+
+list_projects:
+  include: [values, total, maxResults, startAt, isLast]
+  array_limits:
+    values: 30
+  depth_limit: 2
+  exclude: [avatarUrls, projectKeys, issueTypes, simplified, style, expand]
+
+get_project:
+  depth_limit: 3
+  exclude: [avatarUrls, insight, expand, permissions, issueTypeHierarchy]
+
+search_users:
+  array_limits:
+    default: 20
+  depth_limit: 2
+  exclude: [avatarUrls, expand, applicationRoles, groups]
+
+"*":
+  depth_limit: 3
+  auto_strip_threshold: 500

@@ -1,0 +1,28 @@
+query:
+  array_limits:
+    rows: 50
+  depth_limit: 2
+  exclude: [oid, xmin, xmax, cmin, cmax, ctid, tableoid]
+
+list_tables:
+  include: [tables]
+  array_limits:
+    tables: 100
+  depth_limit: 2
+  exclude: [oid, relnamespace, relowner, relam, relfilenode, reltablespace, reltoastrelid]
+
+describe_table:
+  depth_limit: 3
+  array_limits:
+    columns: 50
+    indexes: 20
+    foreign_keys: 20
+
+list_schemas:
+  array_limits:
+    default: 50
+  depth_limit: 2
+
+"*":
+  depth_limit: 3
+  auto_strip_threshold: 1000

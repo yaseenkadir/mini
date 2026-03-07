@@ -1,0 +1,28 @@
+# Real filesystem MCP (@modelcontextprotocol/server-filesystem) responses:
+# - list_directory: plain text string (newline-separated "[DIR]/[FILE] name" lines)
+# - read_file: plain text string (raw file content)
+# - search_files: plain text string (newline-separated matching file paths)
+# String projection with strip_content handles all of these.
+
+read_file:
+  string_limits:
+    default: 5000
+  strip_content: true
+
+read_multiple_files:
+  string_limits:
+    default: 3000
+  strip_content: true
+
+list_directory:
+  string_limits:
+    default: 2000
+
+search_files:
+  string_limits:
+    default: 2000
+
+"*":
+  auto_strip_threshold: 1000
+  string_limits:
+    default: 5000

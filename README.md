@@ -1,35 +1,62 @@
 # minimcp
 
-A context-optimising MCP proxy. Sits between an AI agent and one or more upstream MCP servers, reducing token consumption by trimming, projecting, and summarising large responses.
+An MCP proxy with two goals:
 
-## What it does
+1. **Reduce token overhead from MCP responses** — upstream tool responses are often enormous; your agent pays for every token on every turn
+2. **Allow agents to act more autonomously** — better signal-to-noise means fewer interruptions, less confusion, and agents that can complete tasks without constant course-correction
 
-- **Proxies** multiple MCP servers behind 4 tools: `discover`, `execute`, `execute_protected`, `configure`
-- **Slims responses** — large upstream payloads are written to a `.json` file with a navigable `_meta` index (shape, field list, categorical index, pagination cursors) alongside a `.raw.json` full copy
-- **Projects fields** — per-tool config to include/exclude fields, limit array sizes, strip HTML/Markdown
-- **Enforces permissions** — tools marked `protected` require explicit approval before execution
-- **Routes across servers** — agents call one proxy; minimcp dispatches to the right upstream
+## Why MCP responses bloat your context
 
-## Architecture
+Modern AI coding agents work in an agentic loop: the model reads the conversation (including all previous tool results), decides the next action, calls a tool, gets the result appended to context, and repeats. Every token in that context is paid for on every subsequent turn — both as input tokens (what the model reads) and, indirectly, as output tokens (the model has more to reason over).
+
+MCP servers are not designed with token budgets in mind. A single `list_pull_requests` call from the GitHub MCP server returns the full JSON for every PR — body, labels, assignees, review requests, links, timestamps — for every item in the list. That might be 20,000+ tokens for a busy repo. A `get_file_contents` call returns the raw file with no size limit. `search_code` returns full file snippets for every match.
+
+Each of these results sits in the context for the rest of the agent's session. In a long coding session with 20-30 tool calls, context pollution from unfiltered MCP responses is typically the dominant cost driver.
+
+For a deeper look at how the agentic loop works:
+- [Claude Code: How agents work](https://docs.anthropic.com/en/docs/claude-code/overview)
+- [OpenAI: Building effective agents](https://platform.openai.com/docs/guides/agents)
+
+## What minimcp does
+
+minimcp sits between your agent and every MCP server. Agents see one proxy with four tools instead of many servers with hundreds of tools.
 
 ```
 agent
-  └── minimcp (MCP server, stdio)
-        ├── discover      → search tools across all upstreams
-        ├── execute       → call open-permission tools
-        ├── execute_protected → call protected tools (requires approval)
-        └── configure     → runtime config: projections, server health, add/remove servers
-              ├── github MCP  (HTTP/SSE)
+  └── minimcp (stdio MCP server)
+        ├── list           → discover tools across all upstreams
+        ├── exec           → call open-permission tools
+        ├── exec_protected → call protected tools (requires approval)
+        └── configure      → runtime control: projections, server health, add/remove servers
+              ├── github MCP     (HTTP/SSE)
               ├── filesystem MCP (stdio)
               └── ...
 ```
 
+**Token reduction mechanisms:**
+
+- **Response projection** — per-tool config to include/exclude fields, cap array sizes, limit string lengths, set depth limits. A 20,000-token PR list becomes a 400-token summary.
+- **Content stripping** — HTML and Markdown automatically stripped from large text fields (PR bodies, file contents, descriptions). Agents rarely benefit from raw markup.
+- **Response files** — large responses written to `~/.minimcp/responses/` with a slim summary returned inline. The agent gets shape + key fields + a file path to drill into if needed, instead of a wall of JSON.
+- **Custom actions** — virtual tools with pre-filled arguments so agents make fewer, more targeted calls instead of fetching everything and filtering locally.
+- **Permission tiers** — hide irrelevant or dangerous tools entirely, reducing `list` output and eliminating tools the agent might call unnecessarily.
+
 ## Getting started
 
-**Prerequisites:** Go 1.22+, `npx` (for stdio-based MCP servers)
+**Prerequisites:** Go 1.22+
 
 ```bash
 go build -o minimcp ./cmd/minimcp
+```
+
+**Add a server:**
+
+```bash
+# HTTP/SSE upstream
+minimcp add github --url https://api.githubcopilot.com/mcp/
+
+# Stdio subprocess
+minimcp add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/project
 ```
 
 **Config directory** (default `~/.minimcp`):
@@ -38,22 +65,14 @@ go build -o minimcp ./cmd/minimcp
 ~/.minimcp/
   config.yaml          # global settings
   servers/
-    github.yaml        # one file per upstream server
+    github.yaml        # one file per upstream
     filesystem.yaml
   projections/
     github.yaml        # per-server response projections
-  responses/           # auto-managed response file cache
+  responses/           # auto-managed response file store
 ```
 
-See `configs/example/` for annotated examples.
-
-**Run:**
-
-```bash
-minimcp --config ~/.minimcp
-```
-
-Add minimcp as an MCP server in your agent config (e.g. Claude Desktop):
+**Wire it into your agent** (Claude Desktop example):
 
 ```json
 {
@@ -66,32 +85,32 @@ Add minimcp as an MCP server in your agent config (e.g. Claude Desktop):
 }
 ```
 
-## Response files
+**Import from existing config:**
 
-When an upstream response exceeds the inline threshold (default 500 tokens), minimcp writes two files:
+```bash
+minimcp add --from-claude ~/.claude.json     # Claude Code
+minimcp add --from-claude ~/Library/Application\ Support/Claude/claude_desktop_config.json
+```
 
-| File | Contents |
-|------|----------|
-| `YYYYMMDDHHMMSSMMM.json` | Slim summary — `_meta` index + projected fields |
-| `YYYYMMDDHHMMSSMMM.raw.json` | Full upstream response, pretty-printed |
-
-The slim file's `_meta.raw` field points to the raw file so agents can drill in without a second MCP call.
-
-## Projection config
+## Response projection
 
 ```yaml
 # ~/.minimcp/projections/github.yaml
 list_pull_requests:
-  mode: slim          # strip noise fields, flatten 1 level, build index
+  include: [number, title, state, user, created_at, draft]
   array_limits:
     default: 20
   string_limits:
-    body: 200
+    body: 300
 
 get_file_contents:
   strip_content: true
   string_limits:
-    content: 500
+    content: 2000
+
+"*":                  # wildcard — applies to all tools on this server
+  depth_limit: 3
+  auto_strip_threshold: 500
 ```
 
 ## Permissions
@@ -108,14 +127,45 @@ permissions:
     - internal_tool
 ```
 
-`execute` refuses protected tools. `execute_protected` prompts for approval before calling them.
+`exec` refuses protected tools. `exec_protected` calls them (with optional human approval). Hidden tools are invisible to `list`.
+
+## Authentication
+
+```yaml
+# ~/.minimcp/servers/github.yaml
+auth:
+  type: bearer
+  token: ${GITHUB_TOKEN}   # env var expansion
+
+# OAuth2 PKCE
+auth:
+  type: oauth2
+  client_id: ...
+  auth_url: https://...
+  token_url: https://...
+  scopes: [repo, read:user]
+```
+
+```bash
+minimcp auth github   # opens browser, stores token
+```
+
+## Security defaults
+
+- Runtime `add_server` via MCP only allows HTTP upstreams by default. Set `dangerous_allow_runtime_stdio: true` to allow subprocess execution at runtime.
+- Server names validated against `^[a-zA-Z0-9_-]+$` everywhere they appear in file paths.
+- HTTP upstreams block redirects to prevent session token exfiltration.
+- Response bodies capped at 64MB.
 
 ## Development
 
 ```bash
+export PATH="/opt/homebrew/bin:$PATH"
 go test ./...
 go build ./...
 ```
+
+See [ROADMAP.md](ROADMAP.md) for what's coming next.
 
 ## License
 

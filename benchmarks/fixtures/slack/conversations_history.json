@@ -1,0 +1,52 @@
+{
+  "ok": true,
+  "messages": [
+    {
+      "type": "message", "ts": "1741852800.000100",
+      "user": "U012AB3CD",
+      "text": "Hey team, the staging deploy just failed. Error in the minimcp proxy — looks like the response store is hitting its disk limit during the load test.",
+      "blocks": [{"type": "rich_text", "block_id": "abc123", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": "Hey team, the staging deploy just failed. Error in the minimcp proxy \u2014 looks like the response store is hitting its disk limit during the load test."}]}]}],
+      "reactions": [{"name": "fire", "count": 3, "users": ["U012AB3CD", "U034EF5GH", "U056IJ7KL"]}, {"name": "eyes", "count": 2, "users": ["U078MN9OP", "U090QR1ST"]}],
+      "reply_count": 5, "reply_users_count": 3,
+      "reply_users": ["U034EF5GH", "U056IJ7KL", "U078MN9OP"],
+      "latest_reply": "1741852900.000500",
+      "thread_ts": "1741852800.000100"
+    },
+    {
+      "type": "message", "ts": "1741852820.000200",
+      "user": "U034EF5GH",
+      "text": "On it. PR #841 should fix the eviction race condition. Will cherry-pick to the release branch.",
+      "blocks": [{"type": "rich_text", "block_id": "def456", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": "On it. PR #841 should fix the eviction race condition. Will cherry-pick to the release branch."}]}]}],
+      "reactions": [{"name": "thumbsup", "count": 4, "users": ["U012AB3CD", "U056IJ7KL", "U078MN9OP", "U090QR1ST"]}],
+      "reply_count": 0
+    },
+    {
+      "type": "message", "ts": "1741852840.000300",
+      "user": "U056IJ7KL",
+      "text": "Also worth noting: the `max_disk_mb` config isn't being respected. We set it to 500 but the store grew to 8GB. Related to the race condition in evictIfNeeded.",
+      "attachments": [{"fallback": "Config excerpt", "text": "max_disk_mb: 500\nresponse_ttl: 1h", "color": "#36a64f"}],
+      "reactions": []
+    },
+    {
+      "type": "message", "ts": "1741852860.000400",
+      "user": "U078MN9OP",
+      "text": "The load test is sending 200 concurrent requests to the github MCP. Each `list_pull_requests` response is ~15KB uncompressed. At 200 concurrent × 15KB = 3MB/s write rate, the eviction can't keep up if there's a lock contention issue.",
+      "reactions": [{"name": "big-brain", "count": 2, "users": ["U012AB3CD", "U034EF5GH"]}]
+    },
+    {
+      "type": "message", "ts": "1741852880.000500",
+      "user": "U034EF5GH",
+      "text": "Cherry-pick done. Deploying to staging now. ETA 10 minutes.",
+      "reactions": [{"name": "rocket", "count": 5, "users": ["U012AB3CD", "U056IJ7KL", "U078MN9OP", "U090QR1ST", "U034EF5GH"]}]
+    }
+  ],
+  "has_more": true,
+  "pin_count": 0,
+  "channel_actions_ts": null,
+  "channel_actions_count": 0,
+  "response_metadata": {
+    "next_cursor": "bmV4dF90czoxNzQxODUyOTAwLjAwMDYwMA==",
+    "messages": [],
+    "warnings": ["superfluous_charset"]
+  }
+}

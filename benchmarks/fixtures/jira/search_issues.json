@@ -1,0 +1,55 @@
+{
+  "expand": "schema,names,renderedFields,changelog,versionedRepresentations",
+  "startAt": 0,
+  "maxResults": 25,
+  "total": 87,
+  "issues": [
+    {
+      "expand": "operations,versionedRepresentations,editmeta,changelog,renderedFields",
+      "id": "12345",
+      "self": "https://acme.atlassian.net/rest/api/3/issue/12345",
+      "key": "PLAT-892",
+      "renderedFields": {
+        "description": "<p>When an upstream MCP becomes unresponsive...</p>",
+        "updated": "13/Mar/26 5:00 PM"
+      },
+      "names": {"summary": "Summary", "status": "Status", "assignee": "Assignee"},
+      "schema": {},
+      "fields": {
+        "summary": "Implement queue depth limit for upstream connections",
+        "status": {"id": "3", "name": "In Progress", "statusCategory": {"id": 4, "key": "indeterminate", "colorName": "yellow", "name": "In Progress"}},
+        "priority": {"id": "2", "name": "High"},
+        "assignee": {"accountId": "user-abc", "displayName": "Alex Beaumont", "emailAddress": "alex@acme.com", "avatarUrls": {"48x48": "https://avatar.atlassian.net/48x48"}},
+        "description": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "When an upstream MCP becomes unresponsive, requests queue up consuming goroutines and memory. We need a configurable max_pending_requests setting per server that rejects new requests immediately when the limit is reached rather than queuing indefinitely."}]}]},
+        "created": "2026-03-08T15:45:00.000+0000",
+        "updated": "2026-03-13T17:00:00.000+0000",
+        "labels": ["reliability", "platform"],
+        "components": [{"id": "comp-1", "name": "proxy-core"}],
+        "fixVersions": [{"id": "ver-1", "name": "v0.1.4", "released": false, "releaseDate": "2026-03-31"}],
+        "versions": [],
+        "customfield_10016": 3,
+        "customfield_10014": "PLAT-800",
+        "customfield_10020": {"value": "Sprint 42"}
+      },
+      "changelog": {"startAt": 0, "maxResults": 100, "total": 5, "histories": []},
+      "operations": {},
+      "editmeta": {},
+      "versionedRepresentations": {}
+    },
+    {
+      "id": "12346", "key": "PLAT-891",
+      "fields": {
+        "summary": "Add minimcp bench CLI command",
+        "status": {"name": "Todo", "statusCategory": {"key": "new", "colorName": "blue-gray", "name": "To Do"}},
+        "priority": {"name": "Medium"},
+        "assignee": null,
+        "description": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Add a minimcp bench subcommand that shows token reduction statistics for each configured server."}]}]},
+        "created": "2026-03-11T14:00:00.000+0000",
+        "updated": "2026-03-12T09:00:00.000+0000",
+        "labels": ["dx"],
+        "customfield_10016": 2
+      },
+      "renderedFields": {}, "names": {}, "schema": {}, "changelog": {}, "operations": {}, "editmeta": {}, "versionedRepresentations": {}
+    }
+  ]
+}

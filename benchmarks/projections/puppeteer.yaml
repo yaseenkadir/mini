@@ -1,0 +1,28 @@
+puppeteer_navigate:
+  include: [status, url, title]
+
+puppeteer_screenshot:
+  include: [message]
+
+puppeteer_get_content:
+  string_limits:
+    content: 3000
+  strip_content: true
+
+puppeteer_evaluate:
+  string_limits:
+    result: 2000
+
+puppeteer_click:
+  include: [message, success]
+
+puppeteer_fill:
+  include: [message, success]
+
+puppeteer_select:
+  include: [message, success]
+
+"*":
+  depth_limit: 2
+  auto_strip_threshold: 500
+  strip_content: true

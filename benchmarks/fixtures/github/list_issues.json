@@ -1,0 +1,72 @@
+[
+  {
+    "url": "https://api.github.com/repos/acme/webapp/issues/850",
+    "repository_url": "https://api.github.com/repos/acme/webapp",
+    "labels_url": "https://api.github.com/repos/acme/webapp/issues/850/labels{/name}",
+    "comments_url": "https://api.github.com/repos/acme/webapp/issues/850/comments",
+    "events_url": "https://api.github.com/repos/acme/webapp/issues/850/events",
+    "html_url": "https://github.com/acme/webapp/issues/850",
+    "id": 2234567890,
+    "node_id": "I_kwDOABCDEF5yZABC",
+    "number": 850,
+    "title": "Response store fills disk when agent runs long-lived session",
+    "state": "open",
+    "locked": false,
+    "user": {"login": "poweruser99", "id": 5678901, "type": "User", "site_admin": false},
+    "labels": [
+      {"id": 1236, "node_id": "LA_kwABCDEH", "url": "https://api.github.com/repos/acme/webapp/labels/bug", "name": "bug", "color": "d73a4a", "default": true},
+      {"id": 1240, "node_id": "LA_kwABCDEL", "url": "https://api.github.com/repos/acme/webapp/labels/response-store", "name": "response-store", "color": "bfd4f2", "default": false}
+    ],
+    "assignees": [{"login": "abeaumont", "id": 2345678}],
+    "milestone": null,
+    "comments": 7,
+    "created_at": "2026-03-12T08:15:00Z",
+    "updated_at": "2026-03-13T17:45:00Z",
+    "closed_at": null,
+    "body": "## Bug Report\n\n**Version:** minimcp v0.1.3\n**OS:** macOS 14.3\n\n### What happened\n\nAfter running a long agent session (about 3 hours, ~200 tool calls), the response store directory (`~/.minimcp/responses/`) had grown to 8.2GB despite the configured `max_disk_mb: 500`.\n\n### Steps to reproduce\n\n1. Set `max_disk_mb: 500` in config.yaml\n2. Start an agent session\n3. Run 200+ tool calls that produce large responses (e.g., `list_pull_requests`, `search_code`)\n4. Check `du -sh ~/.minimcp/responses/`\n\n### Expected behavior\n\nThe response store should never exceed `max_disk_mb` due to eviction.\n\n### Actual behavior\n\nThe store grows unboundedly. The eviction logic appears to be checking sizes before acquiring the write lock, so concurrent writes bypass the check.\n\n### Logs\n\n```\n2026-03-12 08:00:01 INFO response written id=abc123 bytes=45230\n2026-03-12 08:00:02 INFO response written id=def456 bytes=38190\n...\n2026-03-12 11:00:45 ERROR write response: disk quota exceeded\n```\n\nRelated PR: #841"
+  },
+  {
+    "number": 849, "state": "open",
+    "title": "Add `minimcp bench` command to show token reduction stats",
+    "user": {"login": "devadvocate", "id": 6789012},
+    "labels": [{"name": "feature", "color": "84b6eb"}],
+    "assignees": [],
+    "comments": 3,
+    "created_at": "2026-03-11T14:00:00Z",
+    "updated_at": "2026-03-13T10:30:00Z",
+    "body": "## Feature Request\n\nIt would be great to have a command that shows how much token reduction minimcp is achieving for each configured server.\n\nSomething like:\n\n```\n$ minimcp bench\nSERVER    TOOL                  RAW     PROJECTED  REDUCTION\ngithub    list_pull_requests    4821    891        81.5%\ngithub    search_code           2140    420        80.4%\nlinear    list_issues           1850    350        81.1%\n```\n\nThis would help users understand the value they're getting and tune their projection configs."
+  },
+  {
+    "number": 848, "state": "open",
+    "title": "OAuth token refresh fails silently when refresh_token expires",
+    "user": {"login": "pkoenig", "id": 7890123},
+    "labels": [{"name": "bug", "color": "d73a4a"}, {"name": "auth", "color": "c2e0c6"}],
+    "assignees": [{"login": "jsmith", "id": 1234567}],
+    "comments": 5,
+    "created_at": "2026-03-10T09:30:00Z",
+    "updated_at": "2026-03-12T16:20:00Z",
+    "body": "When the refresh token expires (e.g., after 90 days for GitHub), the token refresh fails but minimcp continues to use the expired access token without surfacing an error to the agent.\n\nThe agent gets mysterious 401 errors from the upstream without any indication that re-authentication is needed.\n\n**Expected:** Return a clear error message like \"authentication expired, run `minimcp auth github` to re-authenticate\"\n**Actual:** Silent 401 from upstream, agent retries and fails"
+  },
+  {
+    "number": 847, "state": "open",
+    "title": "Support Cursor mcp.json format in `minimcp add --from-claude`",
+    "user": {"login": "cursor_user", "id": 8901234},
+    "labels": [{"name": "feature", "color": "84b6eb"}, {"name": "dx", "color": "e4e669"}],
+    "assignees": [],
+    "comments": 2,
+    "created_at": "2026-03-09T11:00:00Z",
+    "updated_at": "2026-03-11T14:15:00Z",
+    "body": "Cursor stores its MCP config at `~/.cursor/mcp.json` in the same format as Claude Desktop. The `--from-claude` flag should also detect and import from this path.\n\nRelated: would be great to have an `init` wizard that automatically detects all AI agent configs on the system."
+  },
+  {
+    "number": 846, "state": "open",
+    "title": "Request: graceful degradation when upstream MCP is unresponsive",
+    "user": {"login": "sre_team", "id": 9012345},
+    "labels": [{"name": "reliability", "color": "0e8a16"}, {"name": "feature", "color": "84b6eb"}],
+    "assignees": [],
+    "comments": 8,
+    "created_at": "2026-03-08T15:45:00Z",
+    "updated_at": "2026-03-13T11:00:00Z",
+    "body": "In production, occasionally one of our upstream MCPs becomes unresponsive (e.g., the filesystem MCP subprocess gets stuck on a large directory scan). When this happens, all requests to that upstream queue up, consuming goroutines and memory until the timeout fires.\n\n**Proposed:** Add a `max_pending_requests` config option per server. If the queue is full, new requests should return an immediate error rather than queueing indefinitely.\n\nThis would allow the rest of the proxy to continue serving other upstreams while one is stuck."
+  }
+]

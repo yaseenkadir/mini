@@ -1,0 +1,44 @@
+{
+  "query": {"original": "golang mcp proxy token reduction", "show_strict_warning": false, "is_navigational": false, "is_news_breaking": false, "spellcheck_off": false, "country": "US", "bad_results": false, "should_fallback": false, "postal_code": "", "city": "", "header_country": "", "more_results_available": true, "state": ""},
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "minimcp: MCP proxy for token reduction",
+        "url": "https://github.com/minimcp/minimcp",
+        "description": "minimcp sits between your AI agent and every MCP server, reducing context overhead through response projection, content stripping, and response files. A single list_pull_requests call that would return 20,000 tokens becomes a 400-token summary.",
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "subtype": "generic",
+        "meta_url": {"scheme": "https", "netloc": "github.com", "hostname": "github.com", "favicon": "https://imgs.search.brave.com/favicon.png", "path": "› minimcp › minimcp"},
+        "thumbnail": {"src": "https://opengraph.githubassets.com/abc123/minimcp/minimcp", "original": "https://opengraph.githubassets.com/abc123/minimcp/minimcp", "logo": false},
+        "age": "3 months ago",
+        "extra_snippets": ["Response projection", "Content stripping", "Permission tiers", "Custom actions"],
+        "profile": {"name": "GitHub", "long_name": "GitHub", "url": "https://github.com", "img": "https://imgs.search.brave.com/github-favicon.png"}
+      },
+      {
+        "title": "Reducing LLM context costs with MCP response filtering",
+        "url": "https://blog.example.com/mcp-token-reduction",
+        "description": "A deep dive into how MCP proxy servers can dramatically reduce the token overhead of agentic AI workflows. We explore projection configs, content stripping, and response file strategies that reduce context by 70-90%.",
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "meta_url": {"scheme": "https", "netloc": "blog.example.com", "hostname": "blog.example.com", "favicon": "https://imgs.search.brave.com/favicon2.png", "path": "› mcp-token-reduction"},
+        "age": "1 month ago",
+        "extra_snippets": ["token reduction", "projection", "MCP proxy"],
+        "profile": {"name": "blog.example.com", "long_name": "Tech Blog", "url": "https://blog.example.com"}
+      },
+      {
+        "title": "Model Context Protocol - Official Documentation",
+        "url": "https://modelcontextprotocol.io/docs",
+        "description": "The official MCP documentation covering the protocol specification, server implementation guides, and client integration patterns.",
+        "language": "en",
+        "family_friendly": true,
+        "type": "search_result",
+        "age": "6 months ago",
+        "extra_snippets": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+brave_web_search:
+  include: [web, query]
+  array_limits:
+    results: 10
+  depth_limit: 2
+  exclude: [favicon_url, profile, extra_snippets, thumbnail, age, language, family_friendly, type, subtype, meta_url, deep_results, cluster_type]
+  string_limits:
+    description: 300
+    page_age: 50
+
+brave_local_search:
+  include: [results]
+  array_limits:
+    results: 10
+  depth_limit: 2
+  exclude: [profile, thumbnail, reviews]
+  string_limits:
+    description: 300
+
+"*":
+  depth_limit: 3
+  auto_strip_threshold: 300
