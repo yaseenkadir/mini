@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,11 +39,33 @@ func TestInlineSmallResponse(t *testing.T) {
 	}
 }
 
-func TestFileWrittenForLargeResponse(t *testing.T) {
+func TestFileWrittenForLargeProjectedResponse(t *testing.T) {
 	store := newTestStore(t)
 	builder := response.NewBuilder(store, 5) // tiny threshold
 
-	raw := json.RawMessage(`{"status":"ok","body":"this is a large response with lots of text content that exceeds the threshold"}`)
+	raw := json.RawMessage(`{"status":"ok","body":"raw content"}`)
+	// summary is large — should trigger file write
+	data := map[string]any{"status": "ok", "body": "this projected summary has lots of text that exceeds the threshold"}
+
+	env, _, err := builder.Build("ci", "getPage", raw, data, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if env.File == nil {
+		t.Fatal("expected file path for large projected response")
+	}
+	if _, err := os.Stat(*env.File); os.IsNotExist(err) {
+		t.Errorf("response file does not exist: %s", *env.File)
+	}
+}
+
+func TestSmallProjectionInlinedDespiteLargeRaw(t *testing.T) {
+	store := newTestStore(t)
+	builder := response.NewBuilder(store, 50)
+
+	raw := json.RawMessage(`{"status":"ok","body":"` + strings.Repeat("x", 1000) + `"}`)
+	// projection stripped the body — small summary should inline
 	data := map[string]any{"status": "ok"}
 
 	env, _, err := builder.Build("ci", "getPage", raw, data, []string{"body"}, nil)
@@ -50,11 +73,8 @@ func TestFileWrittenForLargeResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if env.File == nil {
-		t.Fatal("expected file path for large response")
-	}
-	if _, err := os.Stat(*env.File); os.IsNotExist(err) {
-		t.Errorf("response file does not exist: %s", *env.File)
+	if env.File != nil {
+		t.Error("small projected response should be inlined even if raw was large")
 	}
 }
 

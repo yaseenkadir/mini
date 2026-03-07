@@ -82,3 +82,185 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("unexpected search results: %v", results)
 	}
 }
+
+func TestAll_sortedDeterministic(t *testing.T) {
+	r := registry.New()
+	r.AddServer("srv", defs("zebra", "alpha", "mango"), nil)
+
+	all := r.All()
+	if len(all) != 3 {
+		t.Fatalf("expected 3, got %d", len(all))
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i].Name < all[i-1].Name {
+			t.Errorf("All() not sorted: %s before %s", all[i-1].Name, all[i].Name)
+		}
+	}
+}
+
+func TestSearch_sortedDeterministic(t *testing.T) {
+	r := registry.New()
+	r.AddServer("srv", defs("z_tool", "a_tool", "m_tool"), nil)
+
+	results := r.Search("tool")
+	if len(results) != 3 {
+		t.Fatalf("expected 3, got %d", len(results))
+	}
+	for i := 1; i < len(results); i++ {
+		if results[i].Name < results[i-1].Name {
+			t.Errorf("Search() not sorted: %s before %s", results[i-1].Name, results[i].Name)
+		}
+	}
+}
+
+func TestServerNames(t *testing.T) {
+	r := registry.New()
+	r.AddServer("alpha", defs("t1"), nil)
+	r.AddServer("beta", defs("t2"), nil)
+
+	names := r.ServerNames()
+	if len(names) != 2 {
+		t.Fatalf("expected 2 server names, got %d: %v", len(names), names)
+	}
+	found := map[string]bool{}
+	for _, n := range names {
+		found[n] = true
+	}
+	if !found["alpha"] || !found["beta"] {
+		t.Errorf("missing expected server names, got: %v", names)
+	}
+}
+
+func TestToolCount(t *testing.T) {
+	r := registry.New()
+	r.AddServer("ci", defs("a", "b", "c"), nil)
+
+	if got := r.ToolCount("ci"); got != 3 {
+		t.Errorf("expected 3, got %d", got)
+	}
+	if got := r.ToolCount("missing"); got != 0 {
+		t.Errorf("expected 0 for unknown server, got %d", got)
+	}
+}
+
+func TestToolCount_hiddenNotCounted(t *testing.T) {
+	r := registry.New()
+	perm := &config.PermissionsConfig{Hidden: []string{"secret"}}
+	r.AddServer("ci", defs("visible", "secret"), perm)
+
+	if got := r.ToolCount("ci"); got != 1 {
+		t.Errorf("expected 1 (hidden excluded), got %d", got)
+	}
+}
+
+func TestAddAction_appearsInAll(t *testing.T) {
+	r := registry.New()
+	r.AddServer("fs", defs("read_file"), nil)
+	r.AddAction(config.ActionConfig{
+		Name:        "read_readme",
+		Description: "Read the README",
+		Server:      "fs",
+		Tool:        "read_file",
+		DefaultArgs: map[string]any{"path": "README.md"},
+	})
+
+	all := r.All()
+	found := false
+	for _, e := range all {
+		if e.Name == "fs.read_readme" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("action did not appear in All()")
+	}
+}
+
+func TestAddAction_inheritsTargetPermission(t *testing.T) {
+	r := registry.New()
+	perm := &config.PermissionsConfig{Protected: []string{"dangerous_op"}}
+	r.AddServer("srv", defs("dangerous_op"), perm)
+	r.AddAction(config.ActionConfig{
+		Name:   "safe_alias",
+		Server: "srv",
+		Tool:   "dangerous_op",
+	})
+
+	e, err := r.Lookup("srv.safe_alias")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Permission != config.PermProtected {
+		t.Errorf("expected action to inherit protected, got %s", e.Permission)
+	}
+}
+
+func TestAddAction_explicitPermissionOverrides(t *testing.T) {
+	r := registry.New()
+	perm := &config.PermissionsConfig{Protected: []string{"dangerous_op"}}
+	r.AddServer("srv", defs("dangerous_op"), perm)
+	r.AddAction(config.ActionConfig{
+		Name:       "open_alias",
+		Server:     "srv",
+		Tool:       "dangerous_op",
+		Permission: "open",
+	})
+
+	e, err := r.Lookup("srv.open_alias")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Permission != config.PermOpen {
+		t.Errorf("expected open permission override, got %s", e.Permission)
+	}
+}
+
+func TestAddAction_defaultArgs(t *testing.T) {
+	r := registry.New()
+	r.AddServer("fs", defs("read_file"), nil)
+	r.AddAction(config.ActionConfig{
+		Name:        "read_readme",
+		Server:      "fs",
+		Tool:        "read_file",
+		DefaultArgs: map[string]any{"path": "README.md"},
+	})
+
+	e, err := r.Lookup("fs.read_readme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.TargetTool != "read_file" {
+		t.Errorf("expected TargetTool=read_file, got %s", e.TargetTool)
+	}
+	if e.DefaultArgs["path"] != "README.md" {
+		t.Errorf("expected default path=README.md, got %v", e.DefaultArgs["path"])
+	}
+}
+
+func TestResolvePermission_caseInsensitive(t *testing.T) {
+	r := registry.New()
+	perm := &config.PermissionsConfig{Hidden: []string{"AdminTool"}}
+	// Upstream sends "admintool" (different case) — should still be hidden.
+	r.AddServer("srv", defs("admintool"), perm)
+
+	all := r.All()
+	for _, e := range all {
+		if e.Name == "srv.admintool" {
+			t.Error("case-insensitive hidden match failed: tool should be hidden")
+		}
+	}
+}
+
+func TestDefaultProtected_appliesToUnlistedTools(t *testing.T) {
+	r := registry.New()
+	perm := &config.PermissionsConfig{Default: "protected"}
+	r.AddServer("srv", defs("anyTool"), perm)
+
+	e, err := r.Lookup("srv.anyTool")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Permission != config.PermProtected {
+		t.Errorf("expected protected by default, got %s", e.Permission)
+	}
+}

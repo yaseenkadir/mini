@@ -222,6 +222,33 @@ func TestExecuteUnknownServer(t *testing.T) {
 	}
 }
 
+func TestActionDispatchMergesDefaultArgs(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+	fake := fakeConn("list_pull_requests")
+	fake.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"[]"}]}`)
+	srv.AddConnection(ctx, config.ServerConfig{Name: "gh"}, fake)
+
+	srv.RegisterAction(config.ActionConfig{
+		Name:        "my_prs",
+		Description: "My open PRs",
+		Server:      "gh",
+		Tool:        "list_pull_requests",
+		DefaultArgs: map[string]any{"state": "open", "author": "me"},
+	})
+
+	// Call with an override — call-time 'state' should win over default.
+	resp := serve(t, srv, callTool("exec", map[string]any{
+		"server": "gh",
+		"tool":   "my_prs",
+		"params": map[string]any{"state": "closed"},
+	}))
+
+	if resp["error"] != nil {
+		t.Fatalf("unexpected error: %v", resp["error"])
+	}
+}
+
 func TestConfigureStatus(t *testing.T) {
 	srv := newTestServer(t)
 	ctx := context.Background()

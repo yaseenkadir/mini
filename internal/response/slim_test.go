@@ -11,8 +11,6 @@ import (
 	"github.com/minimcp/minimcp/internal/response"
 )
 
-// --- Slimify shape detection ---
-
 func TestSlimifyBareArray(t *testing.T) {
 	input := []any{
 		map[string]any{"name": "main", "protected": true, "sha": "abc123"},
@@ -39,13 +37,12 @@ func TestSlimifyBareArray(t *testing.T) {
 	if item["name"] != "main" {
 		t.Errorf("name = %v, want main", item["name"])
 	}
-	// protected:true should be kept; protected:false dropped
 	if _, ok := item["protected"]; !ok {
 		t.Error("protected:true should be kept")
 	}
 }
 
-func TestSlimifyDropsFalseAndZero(t *testing.T) {
+func TestSlimifyKeepsFalseAndZero(t *testing.T) {
 	input := []any{
 		map[string]any{"number": float64(1), "draft": false, "merged": false, "comments": float64(0), "title": "fix bug"},
 		map[string]any{"number": float64(2), "draft": true, "merged": false, "comments": float64(3), "title": "add feature"},
@@ -54,19 +51,19 @@ func TestSlimifyDropsFalseAndZero(t *testing.T) {
 	items := s["items"].([]any)
 
 	item0 := items[0].(map[string]any)
-	if _, ok := item0["draft"]; ok {
-		t.Error("draft:false should be dropped")
+	if _, ok := item0["draft"]; !ok {
+		t.Error("draft:false must be kept — absence vs false are semantically different")
 	}
-	if _, ok := item0["merged"]; ok {
-		t.Error("merged:false should be dropped")
+	if _, ok := item0["merged"]; !ok {
+		t.Error("merged:false must be kept")
 	}
-	if _, ok := item0["comments"]; ok {
-		t.Error("comments:0 should be dropped")
+	if _, ok := item0["comments"]; !ok {
+		t.Error("comments:0 must be kept — zero is a real count")
 	}
 
 	item1 := items[1].(map[string]any)
-	if _, ok := item1["draft"]; !ok {
-		t.Error("draft:true should be kept")
+	if item1["draft"] != true {
+		t.Errorf("draft:true should be kept, got %v", item1["draft"])
 	}
 	if item1["comments"] != float64(3) {
 		t.Errorf("comments = %v, want 3", item1["comments"])
@@ -248,8 +245,8 @@ func TestSlimifySingleObject(t *testing.T) {
 	if s["number"] != float64(78151) {
 		t.Errorf("number = %v, want 78151", s["number"])
 	}
-	if _, ok := s["draft"]; ok {
-		t.Error("draft:false should be dropped")
+	if _, ok := s["draft"]; !ok {
+		t.Error("draft:false should be kept — absence vs false are semantically different")
 	}
 	if s["user_login"] != "zheliu2" {
 		t.Errorf("user_login = %v, want zheliu2", s["user_login"])
@@ -360,10 +357,10 @@ func TestSlimifySearchRepositories(t *testing.T) {
 	if _, ok := item["topics"]; !ok {
 		t.Error("topics (string array) should be kept")
 	}
-	// archived/fork/private are false — should be dropped
+	// archived/fork/private are false — should be kept (false != absent)
 	for _, f := range []string{"archived", "fork", "private"} {
-		if _, ok := item[f]; ok {
-			t.Errorf("%s:false should be dropped", f)
+		if _, ok := item[f]; !ok {
+			t.Errorf("%s:false should be kept", f)
 		}
 	}
 }
@@ -405,8 +402,6 @@ func TestSlimifyGetCommit(t *testing.T) {
 		t.Errorf("author_login = %v, want matloob", s["author_login"])
 	}
 }
-
-// --- WritePair storage tests ---
 
 func TestWritePairCreatesSlimAndRawFiles(t *testing.T) {
 	store := newTestStore(t)
@@ -534,8 +529,6 @@ func TestLoadExistingLoadsSlimAndAccountsForRaw(t *testing.T) {
 		t.Errorf("used bytes %d should include both slim (%d) and raw (%d)", used, slimSize, rawSize)
 	}
 }
-
-// --- helpers ---
 
 func mustMeta(t *testing.T, s map[string]any) map[string]any {
 	t.Helper()

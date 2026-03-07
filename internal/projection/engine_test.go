@@ -3,6 +3,7 @@ package projection_test
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/minimcp/minimcp/internal/config"
 	"github.com/minimcp/minimcp/internal/projection"
@@ -338,5 +339,37 @@ func TestAutoStripContentFields(t *testing.T) {
 	// content field below threshold should not be stripped
 	if m["body_short"] != shortHTML {
 		t.Errorf("body_short (< threshold) should not be stripped, got %q", m["body_short"])
+	}
+}
+
+func TestTruncateAtBoundary_utf8Safe(t *testing.T) {
+	// "日本語" is 3 three-byte UTF-8 runes = 9 bytes.
+	// With a byte limit that falls mid-rune, the result must be valid UTF-8.
+	s := strings.Repeat("日本語", 200) // 600 runes, 1800 bytes
+	cfg := &config.ProjectionConfig{StringLimits: map[string]int{"body": 100}}
+	value := map[string]any{"body": s}
+	result := projection.Apply(value, cfg, defaultLimits)
+	m := result.Summary.(map[string]any)
+	truncated := m["body"].(string)
+	if !utf8.ValidString(truncated) {
+		t.Errorf("truncated string is not valid UTF-8: %q", truncated[:min(20, len(truncated))])
+	}
+}
+
+func TestSlimKeepsFalseAndZeroValues(t *testing.T) {
+	cfg := &config.ProjectionConfig{}
+	value := map[string]any{
+		"merged":   false,
+		"draft":    false,
+		"comments": float64(0),
+		"stars":    float64(0),
+		"title":    "fix issue",
+	}
+	result := projection.Apply(value, cfg, defaultLimits)
+	m := result.Summary.(map[string]any)
+	for _, key := range []string{"merged", "draft", "comments", "stars"} {
+		if _, ok := m[key]; !ok {
+			t.Errorf("key %q should be present in projected output, not dropped", key)
+		}
 	}
 }

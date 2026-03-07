@@ -264,6 +264,7 @@ func TestAddRemoveServer(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.ResponseDir = t.TempDir()
 	cfg.InlineThreshold = 10000
+	cfg.DangerousAllowRuntimeStdio = true
 	srv := server.New(cfg, logger)
 	t.Cleanup(srv.Close)
 
