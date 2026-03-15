@@ -181,7 +181,7 @@ func TestEvictIfNeeded_removesOldestWhenOverBudget(t *testing.T) {
 	s, _ := NewStore(dir, time.Hour, 1, time.Hour)
 	defer s.Close()
 
-	large := []byte(`{"data":"` + string(make([]byte, 600*1024)) + `"}`)
+	large := []byte(`{"data":"` + strings.Repeat("x", 600*1024) + `"}`)
 	path1, _ := s.WriteRaw(large)
 	path2, _ := s.WriteRaw(large) // second write should evict path1
 

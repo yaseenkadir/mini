@@ -128,9 +128,10 @@ func (s *Server) validateRuntimeTransport(sc *config.ServerConfig) error {
 	}
 }
 
-// validateUpstreamURL blocks SSRF by rejecting non-http(s) schemes and
-// direct references to private/loopback IP ranges. Hostname-based references
-// to internal services are not blocked here (would require DNS resolution).
+// validateUpstreamURL blocks SSRF by rejecting non-http(s) schemes, the
+// well-known loopback hostname, and direct references to private/loopback IP
+// ranges. Other hostname-based references to internal services are not blocked
+// here as that would require DNS resolution.
 func validateUpstreamURL(rawURL string) error {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -140,6 +141,9 @@ func validateUpstreamURL(rawURL string) error {
 		return fmt.Errorf("URL scheme must be http or https, got %q", u.Scheme)
 	}
 	host := u.Hostname()
+	if host == "localhost" {
+		return fmt.Errorf("URL host %q resolves to a private/loopback address", host)
+	}
 	ip := net.ParseIP(host)
 	if ip == nil {
 		return nil

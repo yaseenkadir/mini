@@ -91,21 +91,6 @@ func (s *Session) recordCall(latencyMs, tokensSaved int64, isErr bool) {
 	}
 }
 
-func (s *Session) metrics() map[string]any {
-	calls := s.totalCalls.Load()
-	totalMs := s.totalLatencyMs.Load()
-	m := map[string]any{
-		"calls":              calls,
-		"errors":             s.totalErrors.Load(),
-		"est_tokens_saved":   s.estTokensSaved.Load(),
-		"total_latency_ms":   totalMs,
-	}
-	if calls > 0 {
-		m["avg_latency_ms"] = totalMs / calls
-	}
-	return m
-}
-
 func (s *Session) idleSince(deadline time.Time) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -131,12 +116,6 @@ func (st *sessionStore) getOrCreate(id string) *Session {
 	}
 	s.touch()
 	return s
-}
-
-func (st *sessionStore) get(id string) *Session {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.sessions[id]
 }
 
 func (st *sessionStore) delete(id string) {
