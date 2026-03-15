@@ -14,8 +14,9 @@ import (
 var ValidServerName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // ValidToolName matches tool names: alphanumeric, underscores, hyphens, dots.
-// Dots allow namespaced tools (e.g. "issues.list") but prevent path traversal.
-var ValidToolName = regexp.MustCompile(`^[a-zA-Z0-9_./-]+$`)
+// Dots allow namespaced tools (e.g. "issues.list"). Slashes are excluded to
+// prevent future path traversal risk if tool names are ever used in file paths.
+var ValidToolName = regexp.MustCompile(`^[a-zA-Z0-9_.-]+$`)
 
 func Load(configDir string) (*Config, []ServerConfig, error) {
 	cfg, err := loadMainConfig(configDir)
@@ -160,6 +161,9 @@ func LoadActions(dir string) ([]ActionConfig, error) {
 		}
 		if a.Server != "" && !ValidServerName.MatchString(a.Server) {
 			return nil, fmt.Errorf("action %s: invalid server name %q", p, a.Server)
+		}
+		if a.Tool != "" && !ValidToolName.MatchString(a.Tool) {
+			return nil, fmt.Errorf("action %s: invalid tool name %q", p, a.Tool)
 		}
 		actions = append(actions, a)
 	}

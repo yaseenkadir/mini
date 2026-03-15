@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -124,6 +125,8 @@ func (s *Server) validateRuntimeTransport(sc *config.ServerConfig) error {
 		if !s.cfg.DangerousAllowRuntimeStdio {
 			return fmt.Errorf("add_server only supports http/sse/streamable transports at runtime; set dangerous_allow_runtime_stdio: true to enable stdio")
 		}
+		// Strip agent-supplied env to prevent injecting credentials into subprocesses.
+		sc.Env = nil
 		return nil
 	}
 }
@@ -141,7 +144,10 @@ func validateUpstreamURL(rawURL string) error {
 		return fmt.Errorf("URL scheme must be http or https, got %q", u.Scheme)
 	}
 	host := u.Hostname()
-	if host == "localhost" {
+	// Block well-known loopback/internal hostnames that don't parse as IPs.
+	// Full DNS-resolution-time checking would require a custom DialContext.
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") ||
+		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
 		return fmt.Errorf("URL host %q resolves to a private/loopback address", host)
 	}
 	ip := net.ParseIP(host)

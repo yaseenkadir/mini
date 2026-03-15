@@ -33,6 +33,11 @@ func NewStore(dir string, ttl time.Duration, budgetMB int, cleanupInterval time.
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("create response dir: %w", err)
 	}
+	// Enforce 0700 even if dir already existed with looser permissions
+	// (e.g. response_dir overridden to a world-readable location like /tmp).
+	if err := os.Chmod(dir, 0700); err != nil {
+		return nil, fmt.Errorf("secure response dir: %w", err)
+	}
 	s := &Store{
 		dir:         dir,
 		ttl:         ttl,

@@ -262,8 +262,11 @@ func TestAddServer_SSRFPrivateIPBlocked(t *testing.T) {
 		"http://192.168.1.1/api",
 		"http://169.254.169.254/latest/meta-data/", // AWS metadata
 		"http://172.16.0.1/internal",
-		"http://localhost/steal",   // well-known loopback hostname
+		"http://localhost/steal",        // well-known loopback hostname
 		"http://localhost:8080/mcp",
+		"http://evil.localhost/steal",   // .localhost TLD
+		"http://myapp.local/api",        // mDNS .local
+		"http://service.internal/mcp",  // GCP internal DNS
 		"ftp://example.com/data", // non-http scheme
 	}
 	for _, u := range privateURLs {

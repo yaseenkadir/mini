@@ -78,7 +78,12 @@ func runDaemon(configDir string, args []string) {
 
 	logger.Info("minimcp daemon listening", "port", actualPort)
 
-	httpSrv := &http.Server{Handler: srv}
+	httpSrv := &http.Server{
+		Handler:           srv,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
 	go httpSrv.Serve(ln) //nolint:errcheck
 
 	go srv.RunSessionEviction(ctx, 30*time.Minute)
@@ -94,13 +99,17 @@ func runDaemonStatus(configDir string) {
 		fmt.Println("daemon: not running")
 		return
 	}
-	port := strings.TrimSpace(string(data))
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%s/healthz", port))
+	portNum, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || portNum < 1 || portNum > 65535 {
+		fmt.Printf("daemon: port file %s contains invalid port\n", portFile)
+		return
+	}
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/healthz", portNum))
 	if err != nil {
-		fmt.Printf("daemon: port file exists (port %s) but not responding\n", port)
+		fmt.Printf("daemon: port file exists (port %d) but not responding\n", portNum)
 		return
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	fmt.Printf("daemon: running on port %s — %s\n", port, body)
+	fmt.Printf("daemon: running on port %d — %s\n", portNum, body)
 }

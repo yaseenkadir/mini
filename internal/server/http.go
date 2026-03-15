@@ -4,7 +4,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 )
+
+// sessionIDPattern matches the UUID v4 format produced by newSessionID.
+// We also accept any string of the same character set up to 128 chars to
+// interoperate with clients that generate their own IDs.
+var sessionIDPattern = regexp.MustCompile(`^[a-f0-9-]{1,128}$`)
 
 // ServeHTTP implements http.Handler so Server can be used as an HTTP MCP endpoint.
 // POST /mcp — dispatch a JSON-RPC request; Mcp-Session-Id header tracks session state.
@@ -53,6 +59,9 @@ func (s *Server) servePost(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.Header.Get("Mcp-Session-Id")
 	if sessionID == "" {
 		sessionID = newSessionID()
+	} else if !sessionIDPattern.MatchString(sessionID) {
+		http.Error(w, "invalid Mcp-Session-Id", http.StatusBadRequest)
+		return
 	}
 	session := s.sessions.getOrCreate(sessionID)
 
