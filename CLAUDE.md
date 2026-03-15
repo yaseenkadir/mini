@@ -10,6 +10,9 @@ export PATH="/opt/homebrew/bin:$PATH"   # Go 1.26.1 lives here
 go build ./...
 go test ./...
 
+# Integration tests (build real binaries, spawn subprocesses)
+go test -tags integration ./test/integration/...
+
 # Run a single test
 go test ./internal/server/... -run TestExecuteRoutesToUpstream -v
 
@@ -33,6 +36,12 @@ Every feature decision should serve one of these two goals.
 - Functions: aim for ≤ 15 lines; anything > 25 lines must be broken into smaller functions
 - Files: aim for ≤ 300 lines; > 450 lines warrants a refactor; > 500 lines is a critical priority
 
+### Function signatures
+
+- ≤ 3 parameters: positional args are fine
+- ≥ 4 parameters: use a params/options struct so every call site is self-documenting (`foo(FooParams{Timeout: 5*time.Second, Retry: true})` is far easier to read than `foo(5*time.Second, true, "", nil)`)
+- Never add optional/flag parameters (booleans, empty strings) as bare positional args — a struct field with a clear name is always preferable
+
 ### Principles (in priority order)
 
 1. **Correctness** — behaviour must be right first
@@ -42,12 +51,19 @@ Every feature decision should serve one of these two goals.
 
 ### Comments
 
-Comments exist for one reason only: to explain *why* a non-obvious behaviour is necessary, when that reason cannot be expressed through better naming. Do not use comments to:
-- Describe what the code is doing (rename the function/variable instead)
-- Act as section dividers or structural markers
-- Repeat information already in the function name or type
+Comments exist for one reason only: to explain *why* a non-obvious behaviour is necessary, when that reason cannot be expressed through better naming.
 
-If you feel the urge to add a comment that describes *what*, improve the name. If you feel the urge to add a section divider comment, split the code into smaller functions or files instead.
+**Remove comments that:**
+- Describe what the code is doing — rename the function or variable instead
+- Act as section dividers or structural markers — split into smaller functions or files instead
+- Repeat information already in the function name, type, or signature
+- Document function behaviour that is obvious from the name (e.g. `// writeConfig writes config.yaml`)
+
+**Keep comments that:**
+- Explain a non-obvious constraint or invariant (e.g. why a particular value is chosen, why a branch exists)
+- Warn about a subtle interaction that cannot be captured in a name
+
+When you feel the urge to add a comment that describes *what*, improve the name instead. Doc-style comments on functions are only warranted when the function name alone cannot convey the non-obvious contract.
 
 ### Testing
 
@@ -97,6 +113,8 @@ agent → Serve() → session handler → handleDiscover / handleExecute / handl
 | `internal/projection` | `Apply(value, cfg, defaults)` → `Result{Summary, ElidedKeys, Passthrough}`; HTML/MD stripping |
 | `internal/response` | `Builder`/`Store`; inline vs. file threshold; TTL-based file lifecycle |
 | `internal/auth` | API key + OAuth2 PKCE token storage |
+| `internal/daemon` | Background daemon HTTP server; PID file management |
+| `internal/proxy` | stdio→HTTP bridge; connects agent stdio to daemon HTTP |
 
 ### Response envelope
 
@@ -105,11 +123,15 @@ Every `exec`/`exec_protected` call returns:
 {
   "server", "tool", "ok", "summary",
   "response_meta", "elided_keys", "passthrough",
-  "inline": true/false
+  "inline": true/false,
+  "estimated_raw_tokens": N,
+  "estimated_tokens_saved": N,
+  "latency_ms": N
 }
 ```
 - Responses < `inline_threshold` tokens: `inline=true`, no file written
 - Larger responses: written to `~/.minimcp/responses/<timestamp>.json` (slim) and `<timestamp>.raw.json` (full)
+- Token counts are estimates (labeled as such); latency is wall-clock upstream call time
 
 ### Config directory layout
 
@@ -136,7 +158,7 @@ Three tiers: `open` (default), `protected` (requires `exec_protected`), `hidden`
 - HTTP upstreams block redirects (session token exfiltration prevention)
 - Response bodies capped at 64MB; error bodies at 4KB
 
-### Testing pattern
+### Unit testing pattern
 
 ```go
 fake := fakeConn("toolA", "toolB")
@@ -151,4 +173,8 @@ text := toolResultText(t, resp)
 
 ### CLI subcommands
 
-`minimcp [--config DIR] <command>`: `serve` (default), `ls`, `add`, `rm`, `status`, `cleanup`, `auth`
+`minimcp [--config DIR] <command>`: `serve` (default), `daemon`, `ls`, `add`, `rm`, `status`, `cleanup`, `auth`, `bench`, `test`, `init`
+
+- `serve [--http ADDR] [--standalone]` — stdio proxy; optionally also serves HTTP on ADDR; skips daemon detection if `--standalone`
+- `daemon [--port N]` — run as shared HTTP daemon (background)
+- `daemon status` — show whether the daemon is running

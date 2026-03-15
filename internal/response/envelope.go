@@ -14,26 +14,42 @@ func NewBuilder(store *Store, inlineThreshold int) *Builder {
 	return &Builder{store: store, inlineThreshold: inlineThreshold}
 }
 
-func (b *Builder) Build(server, tool string, raw json.RawMessage, data any, elided []string, passthrough map[string]any) (*Envelope, CallStats, error) {
-	rawTokens := EstimateTokensRaw(raw)
-	summaryTokens := EstimateTokens(data)
+// BuildParams holds inputs for Builder.Build.
+type BuildParams struct {
+	Server      string
+	Tool        string
+	Raw         json.RawMessage
+	Summary     any
+	Elided      []string
+	Passthrough map[string]any
+}
+
+func (b *Builder) Build(p BuildParams) (*Envelope, CallStats, error) {
+	rawTokens := EstimateTokensRaw(p.Raw)
+	summaryTokens := EstimateTokens(p.Summary)
 	stats := CallStats{RawTokens: rawTokens, SummaryTokens: summaryTokens}
 
+	saved := rawTokens - summaryTokens
+	if saved < 0 {
+		saved = 0
+	}
 	e := &Envelope{
-		OK:          true,
-		Elided:      nilIfEmpty(elided),
-		Passthrough: nilIfEmptyMap(passthrough),
+		OK:                   true,
+		Elided:               nilIfEmpty(p.Elided),
+		Passthrough:          nilIfEmptyMap(p.Passthrough),
+		EstimatedRawTokens:   rawTokens,
+		EstimatedTokensSaved: saved,
 	}
 
 	if summaryTokens > b.inlineThreshold {
-		slim := Slimify(data)
-		path, err := b.store.WritePair(slim, raw)
+		slim := Slimify(p.Summary)
+		path, err := b.store.WritePair(slim, p.Raw)
 		if err != nil {
 			return nil, stats, fmt.Errorf("store response: %w", err)
 		}
 		e.File = &path
 	} else {
-		e.Data = data
+		e.Data = p.Summary
 	}
 
 	return e, stats, nil

@@ -50,6 +50,9 @@ func loadProjectionConfigs(dir string) (map[string]map[string]*ProjectionConfig,
 	out := make(map[string]map[string]*ProjectionConfig)
 	for _, p := range paths {
 		serverName := filepath.Base(p[:len(p)-5]) // strip .yaml
+		if !ValidServerName.MatchString(serverName) {
+			continue
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", p, err)

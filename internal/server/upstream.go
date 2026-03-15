@@ -36,10 +36,12 @@ type upstreamServer struct {
 	reconnecting atomic.Bool
 	sem          chan struct{} // nil when MaxPendingRequests == 0 (unlimited)
 
-	calls      atomic.Int64
-	errs       atomic.Int64
-	lastCallAt atomic.Pointer[time.Time]
-	lastErrMsg atomic.Pointer[string]
+	calls          atomic.Int64
+	errs           atomic.Int64
+	totalLatencyMs atomic.Int64
+	estTokensSaved atomic.Int64
+	lastCallAt     atomic.Pointer[time.Time]
+	lastErrMsg     atomic.Pointer[string]
 }
 
 func (u *upstreamServer) shutdown() {
@@ -73,6 +75,10 @@ func (u *upstreamServer) dispatchCall(ctx context.Context, params json.RawMessag
 
 	if err != nil {
 		u.recordError(err.Error())
+		// Context cancellation/timeout means the upstream is still alive — don't reconnect.
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return nil, err
+		}
 		return nil, connError{err}
 	}
 
@@ -108,12 +114,24 @@ func (u *upstreamServer) stats() map[string]any {
 		st["pending"] = len(u.sem)
 		st["pending_limit"] = cap(u.sem)
 	}
+	u.appendPerfStats(st)
 	return st
 }
 
-// extractContent unwraps the MCP tools/call response envelope.
-// MCP returns: {"content":[{"type":"text","text":"..."}],"isError":false}
-// We return the combined text as raw JSON if parseable, else as a JSON string.
+func (u *upstreamServer) appendPerfStats(st map[string]any) {
+	if totalMs := u.totalLatencyMs.Load(); totalMs > 0 {
+		st["total_latency_ms"] = totalMs
+		if c := u.calls.Load(); c > 0 {
+			st["avg_latency_ms"] = totalMs / c
+		}
+	}
+	if saved := u.estTokensSaved.Load(); saved > 0 {
+		st["est_tokens_saved"] = saved
+	}
+}
+
+// MCP tools/call response: {"content":[{"type":"text","text":"..."}],"isError":false}
+// Returns combined text as raw JSON if parseable, else as a JSON string.
 func extractContent(raw json.RawMessage) (json.RawMessage, error) {
 	var result transport.ToolCallResult
 	if err := json.Unmarshal(raw, &result); err != nil {

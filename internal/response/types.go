@@ -1,7 +1,6 @@
 package response
 
 // Envelope is what agents receive for every execute call.
-// Kept minimal — only what agents need to act. Stats tracked internally.
 type Envelope struct {
 	OK bool `json:"ok"`
 
@@ -17,13 +16,18 @@ type Envelope struct {
 	// Passthrough contains fields explicitly preserved from projection rules.
 	Passthrough map[string]any `json:"passthrough,omitempty"`
 
+	// Token estimates — approximations only, not Claude API counts.
+	EstimatedRawTokens  int `json:"estimated_raw_tokens,omitempty"`
+	EstimatedTokensSaved int `json:"estimated_tokens_saved,omitempty"`
+
+	// LatencyMs is the upstream tool call duration in milliseconds.
+	LatencyMs int64 `json:"latency_ms,omitempty"`
+
 	// Error fields (ok=false only).
 	Error     string `json:"error,omitempty"`
 	Message   string `json:"message,omitempty"`
 	Retryable bool   `json:"retryable,omitempty"`
 	Action    string `json:"action,omitempty"`
-
-	// server/tool intentionally omitted — agent already knows what it called
 }
 
 // CallStats tracks per-call size info internally — never sent to agents.

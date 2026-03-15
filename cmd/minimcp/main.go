@@ -5,11 +5,15 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/minimcp/minimcp/internal/config"
+	"github.com/minimcp/minimcp/internal/daemon"
+	"github.com/minimcp/minimcp/internal/proxy"
 	"github.com/minimcp/minimcp/internal/server"
 )
 
@@ -31,6 +35,12 @@ func main() {
 	switch cmd {
 	case "serve":
 		runServe(*configDir, args)
+	case "daemon":
+		if len(args) > 0 && args[0] == "status" {
+			runDaemonStatus(*configDir)
+		} else {
+			runDaemon(*configDir, args)
+		}
 	case "ls":
 		runList(*configDir)
 	case "add":
@@ -59,7 +69,9 @@ func main() {
 func runServe(configDir string, args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	logLevel := fs.String("log-level", "", "log level (debug|info|warn|error)")
-	fs.Parse(args)
+	httpAddr := fs.String("http", "", "also listen for HTTP MCP connections on this address (e.g. :4857)")
+	standalone := fs.Bool("standalone", false, "skip daemon detection, serve directly (useful for debugging)")
+	fs.Parse(args) //nolint:errcheck
 
 	cfg, servers, err := config.Load(configDir)
 	if err != nil {
@@ -68,6 +80,12 @@ func runServe(configDir string, args []string) {
 
 	level := resolveLogLevel(cfg, *logLevel)
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	if !*standalone && *httpAddr == "" {
+		if err := tryProxyMode(configDir, logger); err == nil {
+			return
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -90,6 +108,15 @@ func runServe(configDir string, args []string) {
 		logger.Warn("failed to load actions", "err", err)
 	}
 
+	if *httpAddr != "" {
+		go func() {
+			logger.Info("minimcp HTTP listening", "addr", *httpAddr)
+			if err := http.ListenAndServe(*httpAddr, srv); err != nil && ctx.Err() == nil {
+				logger.Error("HTTP server error", "err", err)
+			}
+		}()
+	}
+
 	logger.Info("minimcp ready")
 	if err := srv.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		logger.Error("serve error", "err", err)
@@ -97,11 +124,30 @@ func runServe(configDir string, args []string) {
 	}
 }
 
+// tryProxyMode tries to connect to (or start) the daemon and proxy stdio to it.
+// Returns nil on clean proxy exit, non-nil if daemon is unavailable.
+func tryProxyMode(configDir string, logger *slog.Logger) error {
+	port := daemon.RunningPort(configDir)
+	if port == 0 {
+		var err error
+		port, err = daemon.Start(configDir, 3*time.Second)
+		if err != nil {
+			logger.Warn("daemon unavailable, running standalone", "err", err)
+			return err
+		}
+	}
+	sessionID := daemon.NewSessionID()
+	logger.Info("connected to minimcp daemon", "port", port, "session", sessionID)
+	return proxy.Run(port, sessionID, os.Stdin, os.Stdout)
+}
+
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage: minimcp [--config DIR] <command>
 
 commands:
-  serve               Start the MCP proxy (default)
+  serve               Start the MCP proxy (default, stdio)
+  daemon              Run as a shared background daemon (HTTP)
+  daemon status       Show whether the daemon is running
   ls                  List configured servers
   add NAME [flags]    Add a server
   rm NAME             Remove a server

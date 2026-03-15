@@ -34,6 +34,43 @@ func (c *errAfterRegisterConn) ListTools(_ context.Context) ([]transport.ToolDef
 func (c *errAfterRegisterConn) Health(_ context.Context) error { return nil }
 func (c *errAfterRegisterConn) Close() error                   { return nil }
 
+func TestReconnect_changedToolSet_noStaleEntries(t *testing.T) {
+	srv := newTestServer(t)
+	ctx := context.Background()
+
+	fakeV1 := fakeConn("toolA", "toolB")
+	fakeV1.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"ok"}]}`)
+	srv.AddConnection(ctx, config.ServerConfig{Name: "svc"}, fakeV1)
+
+	serve(t, srv, callTool("configure", map[string]any{
+		"action": "remove_server",
+		"server": "svc",
+	}))
+
+	fakeV2 := fakeConn("toolA")
+	fakeV2.Responses["tools/call"] = json.RawMessage(`{"content":[{"type":"text","text":"ok"}]}`)
+	srv.AddConnection(ctx, config.ServerConfig{Name: "svc"}, fakeV2)
+
+	t.Run("toolA succeeds after reconnect", func(t *testing.T) {
+		resp := serve(t, srv, callTool("exec", map[string]any{
+			"server": "svc", "tool": "toolA", "params": map[string]any{},
+		}))
+		if resp["error"] != nil {
+			t.Errorf("unexpected error for toolA: %v", resp["error"])
+		}
+	})
+
+	t.Run("toolB not found after reconnect with fewer tools", func(t *testing.T) {
+		resp := serve(t, srv, callTool("exec", map[string]any{
+			"server": "svc", "tool": "toolB", "params": map[string]any{},
+		}))
+		text := toolResultText(t, resp)
+		if text == "" {
+			t.Error("expected an error message for missing toolB")
+		}
+	})
+}
+
 func TestReconnect_successAfterFailure(t *testing.T) {
 	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any

@@ -3,7 +3,7 @@ conversations_history:
   array_limits:
     messages: 20
   depth_limit: 2
-  exclude: [blocks, attachments, reactions, reply_users, bot_profile, edited]
+  exclude_always: [blocks, attachments, reactions, reply_users, bot_profile, edited]
   string_limits:
     text: 500
 
@@ -12,12 +12,12 @@ conversations_list:
   array_limits:
     channels: 50
   depth_limit: 2
-  exclude: [shared_team_ids, pending_shared, pending_connected_team_ids, internal_team_ids, connected_team_ids, enterprise, context_team_id, conversation_host_id]
+  exclude_always: [shared_team_ids, pending_shared, pending_connected_team_ids, internal_team_ids, connected_team_ids, enterprise, context_team_id, conversation_host_id]
 
 search_messages:
   include: [messages]
   depth_limit: 2
-  exclude: [blocks, attachments, reactions]
+  exclude_always: [blocks, attachments, reactions]
   string_limits:
     text: 500
   array_limits:
@@ -28,9 +28,9 @@ users_list:
   array_limits:
     members: 50
   depth_limit: 2
-  exclude: [profile.fields, profile.image_24, profile.image_32, profile.image_48, profile.image_72, profile.image_192, profile.image_512, profile.image_1024, profile.image_original]
+  exclude_always: [profile.fields, profile.image_24, profile.image_32, profile.image_48, profile.image_72, profile.image_192, profile.image_512, profile.image_1024, profile.image_original]
 
 "*":
   depth_limit: 3
   auto_strip_threshold: 500
-  exclude: [ok, cache_ts, response_metadata.messages, response_metadata.warnings]
+  exclude_always: [ok, cache_ts, response_metadata.messages, response_metadata.warnings]

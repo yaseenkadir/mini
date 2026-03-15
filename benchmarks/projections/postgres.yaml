@@ -1,15 +1,15 @@
 query:
   array_limits:
     rows: 50
-  depth_limit: 2
-  exclude: [oid, xmin, xmax, cmin, cmax, ctid, tableoid]
+  depth_limit: 3
+  exclude_always: [oid, xmin, xmax, cmin, cmax, ctid, tableoid, dataTypeID, tableID, columnID, dataTypeSize, dataTypeModifier]
 
 list_tables:
   include: [tables]
   array_limits:
     tables: 100
   depth_limit: 2
-  exclude: [oid, relnamespace, relowner, relam, relfilenode, reltablespace, reltoastrelid]
+  exclude_always: [oid, relnamespace, relowner, relam, relfilenode, reltablespace, reltoastrelid]
 
 describe_table:
   depth_limit: 3

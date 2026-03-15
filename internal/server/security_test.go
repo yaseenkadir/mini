@@ -27,26 +27,32 @@ func TestDispatch_unknownMethod_returns32601(t *testing.T) {
 	srv := newSecureServer(t)
 	defer srv.Close()
 
+	initParams, _ := json.Marshal(map[string]any{
+		"protocolVersion": "2024-11-05",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "test", "version": "0"},
+	})
+	initReq, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": json.RawMessage(initParams)})
+	callReq, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "no/such/method"})
+	in := bytes.NewReader(append(append(initReq, '\n'), append(callReq, '\n')...))
+
 	ctx := context.Background()
-	in := bytes.NewReader(append(
-		rpc("initialize", map[string]any{
-			"protocolVersion": "2024-11-05",
-			"capabilities":    map[string]any{},
-			"clientInfo":      map[string]any{"name": "test", "version": "0"},
-		}),
-		rpc("no/such/method", nil)...,
-	))
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, in, &out) }()
 	<-done
 
-	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n"))
-	if len(lines) < 2 {
-		t.Fatalf("expected 2 response lines, got: %s", out.String())
-	}
 	var resp map[string]any
-	json.Unmarshal(lines[1], &resp)
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var msg struct{ ID json.RawMessage `json:"id"` }
+		if json.Unmarshal(line, &msg) == nil && string(msg.ID) == "1" {
+			json.Unmarshal(line, &resp)
+			break
+		}
+	}
+	if resp == nil {
+		t.Fatalf("no response with id=1 in output: %s", out.String())
+	}
 
 	rpcErr, ok := resp["error"].(map[string]any)
 	if !ok {
@@ -174,6 +180,73 @@ func TestAddServer_invalidName_rejected(t *testing.T) {
 	text := toolResultText(t, resp)
 	if !strings.Contains(text, "invalid") {
 		t.Errorf("expected invalid name rejection, got: %s", text)
+	}
+}
+
+func TestPathTraversal_exec_rejected(t *testing.T) {
+	srv := newSecureServer(t)
+	defer srv.Close()
+
+	for _, name := range []string{"../escape", "../../etc/passwd", "bad name!", "server\x00null"} {
+		for _, tool := range []string{"exec", "exec_protected"} {
+			resp := serve(t, srv, callTool(tool, map[string]any{
+				"server": name,
+				"tool":   "anything",
+				"params": map[string]any{},
+			}))
+			text := toolResultText(t, resp)
+			if !strings.Contains(text, "invalid server name") {
+				t.Errorf("%s: expected invalid server name rejection for %q, got: %s", tool, name, text)
+			}
+		}
+	}
+}
+
+// TestExec_invalidToolName_rejected verifies that tool names with invalid
+// characters are rejected before registry lookup in both exec and exec_protected.
+func TestExec_invalidToolName_rejected(t *testing.T) {
+	srv := newSecureServer(t)
+	defer srv.Close()
+
+	for _, badTool := range []string{"bad tool!", "tool\x00null", "tool@host"} {
+		for _, method := range []string{"exec", "exec_protected"} {
+			resp := serve(t, srv, callTool(method, map[string]any{
+				"server": "validserver",
+				"tool":   badTool,
+				"params": map[string]any{},
+			}))
+			text := toolResultText(t, resp)
+			if !strings.Contains(text, "invalid tool name") {
+				t.Errorf("%s: expected invalid tool name rejection for %q, got: %s", method, badTool, text)
+			}
+		}
+	}
+}
+
+// TestAddServer_credentialsStrippedWithPrivateURLsAllowed verifies that
+// agent-supplied auth/headers are stripped even when DangerousAllowPrivateURLs
+// is true. The connection will fail (no real server), but the error must come
+// from the dial attempt, not from URL validation (private IP rejection).
+func TestAddServer_credentialsStrippedWithPrivateURLsAllowed(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.ResponseDir = t.TempDir()
+	cfg.DangerousAllowPrivateURLs = true
+	srv := server.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer srv.Close()
+
+	resp := serve(t, srv, callTool("configure", map[string]any{
+		"action": "add_server",
+		"config": map[string]any{
+			"name":      "internal",
+			"transport": "http",
+			"url":       "http://127.0.0.1:1",
+			"auth":      map[string]any{"type": "bearer", "token": "secret"},
+		},
+	}))
+	text := toolResultText(t, resp)
+	// Must fail with a connection error, not an SSRF/private-IP rejection.
+	if strings.Contains(text, "private") || strings.Contains(text, "loopback") {
+		t.Errorf("private URL was rejected despite DangerousAllowPrivateURLs=true: %s", text)
 	}
 }
 

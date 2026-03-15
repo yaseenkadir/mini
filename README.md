@@ -43,7 +43,7 @@ agent
 
 ## Getting started
 
-**Prerequisites:** Go 1.22+
+**Prerequisites:** Go 1.26.1+
 
 ```bash
 go build -o minimcp ./cmd/minimcp
@@ -91,6 +91,25 @@ minimcp add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/p
 minimcp add --from-claude ~/.claude.json     # Claude Code
 minimcp add --from-claude ~/Library/Application\ Support/Claude/claude_desktop_config.json
 ```
+
+## Daemon mode
+
+Run minimcp as a shared background daemon so multiple agents can connect without each spawning their own subprocess:
+
+```bash
+minimcp daemon          # start the daemon (binds to 127.0.0.1, random port)
+minimcp daemon status   # show port + active sessions
+```
+
+When a daemon is running, `minimcp serve` (the stdio entry point) auto-detects it and proxies through it transparently — agents don't need to know or care.
+
+You can also expose an HTTP/MCP endpoint directly:
+
+```bash
+minimcp serve --http :4857   # stdio + HTTP on :4857
+```
+
+The daemon port is stored in `~/.minimcp/daemon.port` and the HTTP endpoint is always localhost-only.
 
 ## Response projection
 

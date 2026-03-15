@@ -9,9 +9,6 @@ import (
 	"github.com/minimcp/minimcp/internal/response"
 )
 
-// renderLines renders the envelope as a compact line-per-item format.
-// For responses with a primary array, each item is one line.
-// This is ~40% more compact than JSON for list data.
 func renderLines(server, tool string, e *response.Envelope) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[%s.%s]", server, tool)
@@ -76,14 +73,16 @@ func isScalarValue(v any) bool {
 	}
 }
 
-// writeItems renders a slice of items. If all items are objects with identical
-// keys, it emits a single header row then value-only rows (TOON-style), saving
-// ~30-50% tokens vs repeating key:value on every line.
+// Header-then-values layout (TOON-style) saves ~30-50% tokens over key:value per line.
 func writeItems(b *strings.Builder, items []any) {
 	if headers := uniformKeys(items); headers != nil {
 		b.WriteString(strings.Join(headers, " ") + "\n")
 		for _, item := range items {
-			b.WriteString(renderValueRow(item.(map[string]any), headers) + "\n")
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			b.WriteString(renderValueRow(m, headers) + "\n")
 		}
 		return
 	}
@@ -97,8 +96,7 @@ func writeItems(b *strings.Builder, items []any) {
 	}
 }
 
-// uniformKeys returns sorted keys if every item is a map with identical keys,
-// nil otherwise. Requires at least 2 items to be worth a header row.
+// Requires at least 2 items; single-item lists aren't worth the header overhead.
 func uniformKeys(items []any) []string {
 	if len(items) < 2 {
 		return nil
@@ -131,7 +129,6 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// renderValueRow emits column values in header order; uses "-" for zero/null/false.
 func renderValueRow(m map[string]any, headers []string) string {
 	parts := make([]string, len(headers))
 	for i, k := range headers {
@@ -140,7 +137,6 @@ func renderValueRow(m map[string]any, headers []string) string {
 	return strings.Join(parts, " ")
 }
 
-// sanitizeLine replaces control characters and truncates long strings for line output.
 func sanitizeLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", "")
@@ -186,8 +182,6 @@ func formatInt(n int64) string {
 	return fmt.Sprintf("%d", n)
 }
 
-// renderItemLine renders a map as space-separated key:value pairs,
-// skipping zero/empty/false values (they add noise without information).
 func renderItemLine(m map[string]any) string {
 	var nums, strs, arrs []string
 	for k, v := range m {

@@ -175,22 +175,19 @@ func TestLoadExisting_ignoresNonTimestampFiles(t *testing.T) {
 
 func TestEvictIfNeeded_removesOldestWhenOverBudget(t *testing.T) {
 	dir := t.TempDir()
-	// 1 byte budget — every write will evict the previous file
-	s, _ := NewStore(dir, time.Hour, 0, time.Hour) // 0 MB budget = basically 0 bytes
+	// 1 MB budget — large enough to hold first file, but tight enough that
+	// writing many files eventually triggers eviction. We use a tiny budget
+	// by writing files large enough to overflow 1 MB.
+	s, _ := NewStore(dir, time.Hour, 1, time.Hour)
 	defer s.Close()
-	// budgetBytes is 0 — every write evicts everything
 
-	path1, _ := s.WriteRaw([]byte(`{"n":1}`))
-	path2, _ := s.WriteRaw([]byte(`{"n":2}`))
+	large := []byte(`{"data":"` + string(make([]byte, 600*1024)) + `"}`)
+	path1, _ := s.WriteRaw(large)
+	path2, _ := s.WriteRaw(large) // second write should evict path1
 
-	_ = path1
 	_ = path2
-	// With 0 budget, all files should be evicted immediately
-	// (evictIfNeeded is called before each write)
-	count, _ := s.Stats()
-	// At most 1 file should remain (the most recent one may be there)
-	if count > 1 {
-		t.Errorf("expected at most 1 file with tight budget, got %d", count)
+	if _, err := os.Stat(path1); !os.IsNotExist(err) {
+		t.Error("expected oldest file to be evicted when over budget")
 	}
 }
 
@@ -324,5 +321,34 @@ func TestNewStore_invalidDir(t *testing.T) {
 	_, err := NewStore(f.Name()+"/subdir", time.Hour, 100, time.Hour)
 	if err == nil {
 		t.Error("expected error when creating store in invalid path")
+	}
+}
+
+func TestWritePair_marshalError(t *testing.T) {
+	s := newStore(t)
+	slimData := map[string]any{
+		"_meta": map[string]any{},
+		"bad":   make(chan int),
+	}
+	_, err := s.WritePair(slimData, []byte(`{"ok":true}`))
+	if err == nil {
+		t.Error("expected error when slimData contains an unmarshalable value")
+	}
+}
+
+func TestEvictIfNeeded_zeroBudget_isUnlimited(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := NewStore(dir, time.Hour, 0, time.Hour) // 0 MB = unlimited
+	defer s.Close()
+
+	for i := 0; i < 3; i++ {
+		if _, err := s.WriteRaw([]byte(`{"n":1}`)); err != nil {
+			t.Fatalf("WriteRaw %d: %v", i, err)
+		}
+	}
+
+	count, _ := s.Stats()
+	if count != 3 {
+		t.Errorf("expected all 3 files retained with zero (unlimited) budget, got %d", count)
 	}
 }

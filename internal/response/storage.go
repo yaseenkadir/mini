@@ -48,8 +48,6 @@ func (s *Store) Close() {
 	s.closeOnce.Do(func() { close(s.done) })
 }
 
-// loadExisting scans the dir on startup, evicts expired files from previous
-// sessions, and loads survivors into the in-memory index.
 func (s *Store) loadExisting() {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -88,13 +86,8 @@ func (s *Store) loadExisting() {
 }
 
 // WriteRaw writes already-marshalled JSON bytes to disk as pretty-printed JSON.
-func (s *Store) WriteRaw(raw []byte) (path string, err error) {
-	var tmp any
-	if err := json.Unmarshal(raw, &tmp); err != nil {
-		return s.writeBytes(raw)
-	}
-	b, _ := json.MarshalIndent(tmp, "", "  ")
-	return s.writeBytes(b)
+func (s *Store) WriteRaw(raw []byte) (string, error) {
+	return s.writeBytes(prettyJSON(raw))
 }
 
 // Stats returns current usage for status reporting.
@@ -126,6 +119,9 @@ func (s *Store) evictIfNeeded(incoming int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.budgetBytes == 0 {
+		return
+	}
 	for s.usedBytes+incoming > s.budgetBytes && len(s.files) > 0 {
 		oldest := s.files[0]
 		s.files = s.files[1:]
@@ -175,8 +171,7 @@ func (s *Store) evictExpired() {
 // Returns the slim path (what agents should read).
 func (s *Store) WritePair(slimData map[string]any, rawJSON []byte) (string, error) {
 	rawJSON = prettyJSON(rawJSON)
-	slimJSON, _ := json.MarshalIndent(slimData, "", "  ")
-	s.evictIfNeeded(int64(len(rawJSON) + len(slimJSON)))
+	s.evictIfNeeded(int64(len(rawJSON)))
 
 	now := time.Now().UTC()
 	base := fmt.Sprintf("%s%03d", now.Format(tsLayout), now.Nanosecond()/1_000_000)
@@ -187,7 +182,14 @@ func (s *Store) openPair(base string, slimData map[string]any, rawJSON []byte) (
 	for _, b := range []string{base, fmt.Sprintf("%s%d", base, time.Now().Nanosecond())} {
 		slimPath := filepath.Join(s.dir, b+".json")
 		rawPath := filepath.Join(s.dir, b+".raw.json")
-		size, err := s.writePairFiles(slimPath, rawPath, slimData, rawJSON)
+		if meta, ok := slimData["_meta"].(map[string]any); ok {
+			meta["raw"] = rawPath
+		}
+		slimJSON, err := json.MarshalIndent(slimData, "", "  ")
+		if err != nil {
+			return "", fmt.Errorf("marshal slim: %w", err)
+		}
+		size, err := s.writePairFiles(slimPath, rawPath, slimJSON, rawJSON)
 		if os.IsExist(err) {
 			continue
 		}
@@ -203,11 +205,7 @@ func (s *Store) openPair(base string, slimData map[string]any, rawJSON []byte) (
 	return "", fmt.Errorf("write pair: name collision for %s", base)
 }
 
-func (s *Store) writePairFiles(slimPath, rawPath string, slimData map[string]any, rawJSON []byte) (int64, error) {
-	if meta, ok := slimData["_meta"].(map[string]any); ok {
-		meta["raw"] = rawPath
-	}
-	slimJSON, _ := json.MarshalIndent(slimData, "", "  ")
+func (s *Store) writePairFiles(slimPath, rawPath string, slimJSON, rawJSON []byte) (int64, error) {
 	f, err := os.OpenFile(slimPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return 0, err

@@ -3,14 +3,14 @@ list_issues:
   array_limits:
     nodes: 25
   depth_limit: 3
-  exclude: [sortOrder, archivedAt, autoArchivedAt, autoClosedAt, canceledAt, completedAt, customerTicketCount, previousIdentifiers, snoozedUntilAt, subIssueSortOrder, trashed]
+  exclude_always: [sortOrder, archivedAt, autoArchivedAt, autoClosedAt, canceledAt, completedAt, customerTicketCount, previousIdentifiers, snoozedUntilAt, subIssueSortOrder, trashed]
   string_limits:
     description: 500
   strip_content: true
 
 get_issue:
   depth_limit: 4
-  exclude: [sortOrder, archivedAt, autoArchivedAt, previousIdentifiers, snoozedUntilAt, subIssueSortOrder, trashed, history, integrationResources]
+  exclude_always: [sortOrder, archivedAt, autoArchivedAt, previousIdentifiers, snoozedUntilAt, subIssueSortOrder, trashed, history, integrationResources]
   string_limits:
     description: 2000
     body: 2000
@@ -30,7 +30,7 @@ list_projects:
   array_limits:
     nodes: 20
   depth_limit: 2
-  exclude: [sortOrder, archivedAt, autoArchivedAt, trashed]
+  exclude_always: [sortOrder, archivedAt, autoArchivedAt, trashed]
 
 list_teams:
   include: [nodes]

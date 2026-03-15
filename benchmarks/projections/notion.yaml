@@ -3,12 +3,12 @@ search:
   array_limits:
     results: 20
   depth_limit: 3
-  exclude: [object, created_by, last_edited_by, parent, cover, icon, in_trash, public_url, request_id]
+  exclude_always: [object, created_by, last_edited_by, parent, cover, icon, in_trash, public_url, request_id]
   strip_content: true
 
 retrieve_page:
   depth_limit: 4
-  exclude: [object, created_by, last_edited_by, cover, icon, in_trash, public_url]
+  exclude_always: [object, created_by, last_edited_by, cover, icon, in_trash, public_url]
   strip_content: true
 
 retrieve_block_children:
@@ -17,14 +17,14 @@ retrieve_block_children:
     results: 50
   depth_limit: 3
   strip_content: true
-  exclude: [object, created_by, last_edited_by, parent]
+  exclude_always: [object, created_by, last_edited_by, parent]
 
 query_database:
   include: [results, next_cursor, has_more]
   array_limits:
     results: 25
   depth_limit: 3
-  exclude: [object, created_by, last_edited_by, cover, icon, in_trash]
+  exclude_always: [object, created_by, last_edited_by, cover, icon, in_trash]
   strip_content: true
 
 list_databases:

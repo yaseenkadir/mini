@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// Slimify builds a navigable summary of projected data for the .json file.
-// rawPath is injected by WritePair after filenames are determined.
+// rawPath is injected by WritePair after filenames are known.
 func Slimify(data any) map[string]any {
 	switch v := data.(type) {
 	case []any:
@@ -33,7 +32,7 @@ func slimArray(arr []any) map[string]any {
 
 func slimWrapped(v map[string]any, arr []any, _ string) map[string]any {
 	result := slimArray(arr)
-	meta := result["_meta"].(map[string]any)
+	meta, _ := result["_meta"].(map[string]any)
 	if tc := coalesce(v["totalCount"], v["total_count"]); tc != nil {
 		meta["total"] = tc
 	}
@@ -129,7 +128,6 @@ func toAnySlice(items []map[string]any) []any {
 	return out
 }
 
-// flatObject flattens one level of nested maps, dropping noise fields and values.
 func flatObject(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {

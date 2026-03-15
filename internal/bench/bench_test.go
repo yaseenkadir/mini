@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/minimcp/minimcp/internal/bench"
 	"github.com/minimcp/minimcp/internal/config"
@@ -140,6 +143,52 @@ func TestLoadFixtures_missingFixturesDir_returnsEmpty(t *testing.T) {
 	if len(cases) != 0 {
 		t.Errorf("expected 0 cases, got %d", len(cases))
 	}
+}
+
+func TestBenchmark_githubPRs_significantReduction(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
+	fixture := filepath.Join(root, "benchmarks", "fixtures", "github", "list_pull_requests.json")
+	raw, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Skip("fixture not available:", err)
+	}
+	projFile := filepath.Join(root, "benchmarks", "projections", "github.yaml")
+	projData, err := os.ReadFile(projFile)
+	if err != nil {
+		t.Skip("projection config not available:", err)
+	}
+	var projMap map[string]*config.ProjectionConfig
+	if err := yaml.Unmarshal(projData, &projMap); err != nil {
+		t.Fatalf("parse projection: %v", err)
+	}
+	projCfg := projMap["list_pull_requests"]
+
+	c := bench.Case{Server: "github", Tool: "list_pull_requests", Raw: raw, ProjConfig: projCfg}
+	results := bench.Measure(c, bench.DefaultProjectionDefaults())
+
+	var rawTokens, projTokens, strippedTokens int
+	for _, r := range results {
+		switch r.Mode {
+		case "raw":
+			rawTokens = r.Tokens
+		case "projected":
+			projTokens = r.Tokens
+		case "stripped":
+			strippedTokens = r.Tokens
+		}
+	}
+
+	if rawTokens < 100 {
+		t.Fatalf("fixture too small, only %d raw tokens", rawTokens)
+	}
+	if projTokens*4 > rawTokens {
+		t.Errorf("projected (%d) should be <25%% of raw (%d), got %.1f%%", projTokens, rawTokens, float64(projTokens)/float64(rawTokens)*100)
+	}
+	if strippedTokens*7 > rawTokens {
+		t.Errorf("stripped (%d) should be <15%% of raw (%d), got %.1f%%", strippedTokens, rawTokens, float64(strippedTokens)/float64(rawTokens)*100)
+	}
+	t.Logf("raw=%d projected=%d stripped=%d reduction=%.1f%%", rawTokens, projTokens, strippedTokens, float64(rawTokens-projTokens)/float64(rawTokens)*100)
 }
 
 func writeFixture(t *testing.T, benchDir, server, tool, content string) {

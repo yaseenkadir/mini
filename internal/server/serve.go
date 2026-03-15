@@ -6,44 +6,70 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/minimcp/minimcp/internal/transport"
 )
 
-// Serve reads JSON-RPC from in and writes responses to out.
-// Blocks until context is cancelled or EOF.
+// Serve dispatches each request in its own goroutine so slow upstream calls
+// do not block subsequent requests from the same agent.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	scanner := transport.NewScanner(in)
-	session := newSession()
+	sessionID := newSessionID()
+	session := s.sessions.getOrCreate(sessionID)
+	defer s.sessions.delete(sessionID)
+	var outMu sync.Mutex
+	var wg sync.WaitGroup
+
 	for scanner.Scan() {
 		line := scanner.Bytes()
 		if len(line) == 0 {
 			continue
 		}
-		resp := s.handleLine(ctx, line, session)
-		if err := writeJSON(out, resp); err != nil {
-			return err
-		}
+		lineCopy := make([]byte, len(line))
+		copy(lineCopy, line)
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, send := s.handleLine(ctx, lineCopy, session)
+			if !send {
+				return
+			}
+			outMu.Lock()
+			writeJSON(out, resp) //nolint:errcheck
+			outMu.Unlock()
+		}()
 	}
+	wg.Wait()
 	return scanner.Err()
 }
 
 var errMethodNotFound = errors.New("method not found")
 
-func (s *Server) handleLine(ctx context.Context, line []byte, session *Session) transport.Response {
+func (s *Server) handleLine(ctx context.Context, line []byte, session *Session) (transport.Response, bool) {
+	session.touch()
 	var req transport.Request
 	if err := json.Unmarshal(line, &req); err != nil {
-		return errorResponse(nil, transport.CodeParseError, "parse error")
+		return errorResponse(nil, transport.CodeParseError, "parse error"), true
+	}
+	if req.ID == nil {
+		s.dispatch(ctx, req, session) //nolint:errcheck
+		return transport.Response{}, false
 	}
 	s.logger.Debug("agent request", "method", req.Method, "id", req.ID)
 	result, err := s.dispatch(ctx, req, session)
 	if err != nil {
 		if errors.Is(err, errMethodNotFound) {
-			return errorResponse(req.ID, transport.CodeMethodNotFound, err.Error())
+			return errorResponse(req.ID, transport.CodeMethodNotFound, err.Error()), true
 		}
-		return errorResponse(req.ID, transport.CodeInternalError, err.Error())
+		return errorResponse(req.ID, transport.CodeInternalError, err.Error()), true
 	}
-	return okResponse(req.ID, result)
+	resp, err := okResponse(req.ID, result)
+	if err != nil {
+		return errorResponse(req.ID, transport.CodeInternalError, "marshal result: "+err.Error()), true
+	}
+	return resp, true
 }
 
 func (s *Server) dispatch(ctx context.Context, req transport.Request, session *Session) (any, error) {
@@ -91,7 +117,7 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage, se
 func (s *Server) routeTool(ctx context.Context, name string, args json.RawMessage, session *Session) (any, error) {
 	switch name {
 	case "list":
-		return s.handleDiscover(ctx, args)
+		return s.handleList(ctx, args)
 	case "exec":
 		return s.handleExecute(ctx, args, session)
 	case "exec_protected":
@@ -103,9 +129,12 @@ func (s *Server) routeTool(ctx context.Context, name string, args json.RawMessag
 	}
 }
 
-func okResponse(id any, result any) transport.Response {
-	raw, _ := json.Marshal(result)
-	return transport.Response{JSONRPC: "2.0", ID: id, Result: raw}
+func okResponse(id any, result any) (transport.Response, error) {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return transport.Response{}, err
+	}
+	return transport.Response{JSONRPC: "2.0", ID: id, Result: raw}, nil
 }
 
 func errorResponse(id any, code int, msg string) transport.Response {

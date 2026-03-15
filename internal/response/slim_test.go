@@ -1,12 +1,8 @@
 package response_test
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/minimcp/minimcp/internal/response"
 )
@@ -403,133 +399,6 @@ func TestSlimifyGetCommit(t *testing.T) {
 	}
 }
 
-func TestWritePairCreatesSlimAndRawFiles(t *testing.T) {
-	store := newTestStore(t)
-
-	data := map[string]any{
-		"items": []any{
-			map[string]any{"number": float64(1), "title": "fix bug", "state": "open"},
-		},
-		"totalCount": float64(100),
-	}
-	slim := response.Slimify(data)
-	rawJSON := []byte(`[{"number":1,"title":"fix bug","state":"open"}]`)
-
-	slimPath, err := store.WritePair(slim, rawJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Slim file exists and is valid JSON
-	slimBytes, err := os.ReadFile(slimPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var slimDoc map[string]any
-	if err := json.Unmarshal(slimBytes, &slimDoc); err != nil {
-		t.Fatalf("slim file is not valid JSON: %v", err)
-	}
-
-	// Slim has _meta with raw pointer
-	meta, ok := slimDoc["_meta"].(map[string]any)
-	if !ok {
-		t.Fatal("slim missing _meta")
-	}
-	rawPath, _ := meta["raw"].(string)
-	if rawPath == "" {
-		t.Fatal("_meta.raw should be set")
-	}
-
-	// Raw file exists alongside slim, named .raw.json
-	if _, err := os.Stat(rawPath); err != nil {
-		t.Fatalf("raw file missing at %s: %v", rawPath, err)
-	}
-	if !strings.HasSuffix(rawPath, ".raw.json") {
-		t.Errorf("raw path should end in .raw.json, got %s", rawPath)
-	}
-
-	// Both share the same base name
-	slimBase := strings.TrimSuffix(filepath.Base(slimPath), ".json")
-	rawBase := strings.TrimSuffix(filepath.Base(rawPath), ".raw.json")
-	if slimBase != rawBase {
-		t.Errorf("base mismatch: slim=%s raw=%s", slimBase, rawBase)
-	}
-
-	// Raw file contains the pretty-printed upstream JSON
-	rawBytes, _ := os.ReadFile(rawPath)
-	var rawDoc any
-	if err := json.Unmarshal(rawBytes, &rawDoc); err != nil {
-		t.Fatalf("raw file is not valid JSON: %v", err)
-	}
-}
-
-func TestWritePairSlimFileIsTimestampNamed(t *testing.T) {
-	store := newTestStore(t)
-	slim := response.Slimify(map[string]any{"x": "y"})
-	path, err := store.WritePair(slim, []byte(`{"x":"y"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := filepath.Base(path)
-	if len(name) != 17+len(".json") {
-		t.Errorf("slim filename should be 17+5 chars, got %q", name)
-	}
-}
-
-func TestWritePairEvictsBothFiles(t *testing.T) {
-	dir := t.TempDir()
-	store, _ := response.NewStore(dir, time.Hour, 0, time.Hour) // 0MB budget = evict immediately
-	defer store.Close()
-
-	slim := response.Slimify(map[string]any{"items": []any{map[string]any{"x": strings.Repeat("a", 500)}}})
-	rawJSON := []byte(`{"raw":"` + strings.Repeat("b", 500) + `"}`)
-
-	path1, _ := store.WritePair(slim, rawJSON)
-	rawPath1 := strings.TrimSuffix(path1, ".json") + ".raw.json"
-
-	time.Sleep(2 * time.Millisecond) // ensure different timestamp so path2 != path1
-
-	// Write a second pair — should evict first
-	store.WritePair(slim, rawJSON)
-
-	// Both files of the first pair should be gone
-	if _, err := os.Stat(path1); !os.IsNotExist(err) {
-		t.Error("evicted slim file should be deleted")
-	}
-	if _, err := os.Stat(rawPath1); !os.IsNotExist(err) {
-		t.Error("evicted raw file should be deleted")
-	}
-}
-
-func TestLoadExistingLoadsSlimAndAccountsForRaw(t *testing.T) {
-	dir := t.TempDir()
-	store, _ := response.NewStore(dir, time.Hour, 200, time.Hour)
-
-	// Write a pair
-	slim := response.Slimify(map[string]any{"x": "y"})
-	slimPath, err := store.WritePair(slim, []byte(`{"raw":"data"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.Close()
-
-	// Reopen store — should reload the pair
-	store2, _ := response.NewStore(dir, time.Hour, 200, time.Hour)
-	defer store2.Close()
-
-	count, used := store2.Stats()
-	if count != 1 {
-		t.Errorf("expected 1 entry after reload, got %d", count)
-	}
-	// Used bytes should include both slim and raw
-	rawPath := strings.TrimSuffix(slimPath, ".json") + ".raw.json"
-	slimSize := fileSize(t, slimPath)
-	rawSize := fileSize(t, rawPath)
-	if used < slimSize+rawSize {
-		t.Errorf("used bytes %d should include both slim (%d) and raw (%d)", used, slimSize, rawSize)
-	}
-}
-
 func mustMeta(t *testing.T, s map[string]any) map[string]any {
 	t.Helper()
 	meta, ok := s["_meta"].(map[string]any)
@@ -537,13 +406,4 @@ func mustMeta(t *testing.T, s map[string]any) map[string]any {
 		t.Fatalf("_meta missing or wrong type, got %T", s["_meta"])
 	}
 	return meta
-}
-
-func fileSize(t *testing.T, path string) int64 {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat %s: %v", path, err)
-	}
-	return info.Size()
 }

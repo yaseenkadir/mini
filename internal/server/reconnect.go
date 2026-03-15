@@ -64,6 +64,8 @@ func (s *Server) tryReconnect(u *upstreamServer) bool {
 	}
 	u.conn = conn
 	u.mu.Unlock()
+	// Remove before add so tools dropped by the upstream don't linger in the registry.
+	s.reg.RemoveServer(u.cfg.Name)
 	s.reg.AddServer(u.cfg.Name, tools, u.cfg.Permissions)
 	s.logger.Info("upstream reconnected", "server", u.cfg.Name)
 	return true

@@ -26,6 +26,7 @@ type Server struct {
 	store        *response.Store
 	projDefaults *projection.Defaults
 	toolSchemas  []map[string]any
+	sessions     *sessionStore
 	logger       *slog.Logger
 	mu           sync.RWMutex
 }
@@ -36,7 +37,10 @@ func New(cfg *config.Config, logger *slog.Logger) *Server {
 
 func NewWithConfigDir(cfg *config.Config, configDir string, logger *slog.Logger) *Server {
 	store := mustStore(cfg, logger)
-	projections, _ := loadServerProjections(configDir)
+	projections, err := loadServerProjections(configDir)
+	if err != nil {
+		logger.Warn("failed to load projections", "err", err)
+	}
 	return &Server{
 		cfg:         cfg,
 		configDir:   configDir,
@@ -53,6 +57,7 @@ func NewWithConfigDir(cfg *config.Config, configDir string, logger *slog.Logger)
 			AutoStripThreshold: cfg.AutoStripThreshold,
 		},
 		toolSchemas: proxyToolSchemas(),
+		sessions:    newSessionStore(),
 		logger:      logger,
 	}
 }
@@ -90,8 +95,7 @@ func mustStore(cfg *config.Config, logger *slog.Logger) *response.Store {
 		logger.Error("failed to create response store, falling back to tmp", "err", err)
 		store, err = response.NewStore(os.TempDir(), ttl, cfg.ResponseDiskBudgetMB, cleanupInterval)
 		if err != nil {
-			logger.Error("failed to create fallback response store", "err", err)
-			os.Exit(1)
+			panic("failed to create fallback response store: " + err.Error())
 		}
 	}
 	return store
@@ -180,8 +184,6 @@ func applyAuthHeader(headers map[string]string, auth *config.AuthConfig) {
 	}
 }
 
-// AddConnection registers an existing connection as an upstream server.
-// Useful for testing.
 func (s *Server) AddConnection(ctx context.Context, sc config.ServerConfig, conn transport.Connection) error {
 	return s.registerUpstream(ctx, sc, conn)
 }
@@ -203,6 +205,20 @@ func (s *Server) registerUpstream(ctx context.Context, sc config.ServerConfig, c
 	s.reg.AddServer(sc.Name, tools, sc.Permissions)
 	s.logger.Info("upstream registered", "server", sc.Name, "tools", len(tools))
 	return nil
+}
+
+// Must be called in a goroutine; blocks until ctx is cancelled.
+func (s *Server) RunSessionEviction(ctx context.Context, maxIdle time.Duration) {
+	ticker := time.NewTicker(maxIdle / 2)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			s.sessions.evictIdle(maxIdle)
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (s *Server) Close() {

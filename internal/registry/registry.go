@@ -11,14 +11,16 @@ import (
 )
 
 type Registry struct {
-	mu      sync.RWMutex
-	tools   map[string]*ToolEntry // keyed by "server.tool"
+	mu       sync.RWMutex
+	tools    map[string]*ToolEntry // open + protected tools
+	hidden   map[string]*ToolEntry // hidden tools (excluded from Lookup)
 	byServer map[string][]*ToolEntry
 }
 
 func New() *Registry {
 	return &Registry{
 		tools:    make(map[string]*ToolEntry),
+		hidden:   make(map[string]*ToolEntry),
 		byServer: make(map[string][]*ToolEntry),
 	}
 }
@@ -28,6 +30,9 @@ func (r *Registry) AddServer(serverName string, defs []transport.ToolDefinition,
 	defer r.mu.Unlock()
 
 	for _, d := range defs {
+		if !config.ValidToolName.MatchString(d.Name) {
+			continue
+		}
 		full := serverName + "." + d.Name
 		entry := &ToolEntry{
 			Server:        serverName,
@@ -40,6 +45,7 @@ func (r *Registry) AddServer(serverName string, defs []transport.ToolDefinition,
 			Permission:    resolvePermission(d.Name, perm),
 		}
 		if entry.Permission == config.PermHidden {
+			r.hidden[entry.FullName] = entry
 			continue
 		}
 		r.tools[entry.FullName] = entry
@@ -88,6 +94,11 @@ func (r *Registry) RemoveServer(serverName string) {
 	for _, e := range r.byServer[serverName] {
 		delete(r.tools, e.FullName)
 	}
+	for key, e := range r.hidden {
+		if e.Server == serverName {
+			delete(r.hidden, key)
+		}
+	}
 	delete(r.byServer, serverName)
 }
 
@@ -108,6 +119,22 @@ func (r *Registry) All() []CompactEntry {
 
 	out := make([]CompactEntry, 0, len(r.tools))
 	for _, e := range r.tools {
+		out = append(out, e.Compact())
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// AllWithHidden returns all tools including hidden ones (marked with permission="hidden").
+func (r *Registry) AllWithHidden() []CompactEntry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	out := make([]CompactEntry, 0, len(r.tools)+len(r.hidden))
+	for _, e := range r.tools {
+		out = append(out, e.Compact())
+	}
+	for _, e := range r.hidden {
 		out = append(out, e.Compact())
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -160,8 +187,11 @@ func resolvePermission(toolName string, perm *config.PermissionsConfig) config.P
 			return config.PermProtected
 		}
 	}
-	if perm.Default == string(config.PermProtected) {
+	switch perm.Default {
+	case string(config.PermProtected):
 		return config.PermProtected
+	case string(config.PermHidden):
+		return config.PermHidden
 	}
 	return config.PermOpen
 }

@@ -98,22 +98,34 @@ func (s *Server) addServerRuntime(ctx context.Context, p configureParams) (any, 
 	if !config.ValidServerName.MatchString(p.ServerCfg.Name) {
 		return nil, fmt.Errorf("invalid server name: %q", p.ServerCfg.Name)
 	}
-	switch p.ServerCfg.Transport {
-	case "http", "sse", "streamable":
-		if !s.cfg.DangerousAllowPrivateURLs {
-			if err := validateUpstreamURL(p.ServerCfg.URL); err != nil {
-				return nil, fmt.Errorf("add_server: %w", err)
-			}
-		}
-	default:
-		if !s.cfg.DangerousAllowRuntimeStdio {
-			return nil, fmt.Errorf("add_server only supports http/sse/streamable transports at runtime; set dangerous_allow_runtime_stdio: true to enable stdio")
-		}
+	if err := s.validateRuntimeTransport(p.ServerCfg); err != nil {
+		return nil, err
 	}
 	if err := s.AddUpstream(ctx, *p.ServerCfg); err != nil {
 		return nil, err
 	}
 	return map[string]any{"ok": true, "server": p.ServerCfg.Name}, nil
+}
+
+func (s *Server) validateRuntimeTransport(sc *config.ServerConfig) error {
+	switch sc.Transport {
+	case "http", "sse", "streamable":
+		// Strip agent-supplied credentials to prevent exfiltration via SSRF.
+		sc.Auth = nil
+		sc.Headers = nil
+		if s.cfg.DangerousAllowPrivateURLs {
+			return nil
+		}
+		if err := validateUpstreamURL(sc.URL); err != nil {
+			return fmt.Errorf("add_server: %w", err)
+		}
+		return nil
+	default:
+		if !s.cfg.DangerousAllowRuntimeStdio {
+			return fmt.Errorf("add_server only supports http/sse/streamable transports at runtime; set dangerous_allow_runtime_stdio: true to enable stdio")
+		}
+		return nil
+	}
 }
 
 // validateUpstreamURL blocks SSRF by rejecting non-http(s) schemes and
@@ -132,6 +144,10 @@ func validateUpstreamURL(rawURL string) error {
 	if ip == nil {
 		return nil
 	}
+	// Unmap IPv4-in-IPv6 (e.g. ::ffff:127.0.0.1) before checking private ranges.
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
 	for _, cidr := range privateRanges {
 		if cidr.Contains(ip) {
 			return fmt.Errorf("URL host %q resolves to a private/loopback address", host)
@@ -142,7 +158,7 @@ func validateUpstreamURL(rawURL string) error {
 
 var privateRanges = func() []*net.IPNet {
 	cidrs := []string{
-		"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+		"0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
 		"169.254.0.0/16", "100.64.0.0/10",
 		"::1/128", "fc00::/7", "fe80::/10",
 	}
@@ -185,6 +201,7 @@ func (s *Server) statusReport() map[string]any {
 		"servers":     servers,
 		"store":       map[string]any{"files": fileCount, "used_mb": float64(usedBytes) / (1024 * 1024)},
 		"projections": projInfo,
+		"sessions":    s.sessions.aggregateMetrics(),
 	}
 }
 

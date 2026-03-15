@@ -251,6 +251,25 @@ func TestResolvePermission_caseInsensitive(t *testing.T) {
 	}
 }
 
+func TestAddServer_afterRemove_noStaleEntries(t *testing.T) {
+	r := registry.New()
+	r.AddServer("myserver", defs("toolA", "toolB"), nil)
+	r.RemoveServer("myserver")
+	r.AddServer("myserver", defs("toolA"), nil)
+
+	t.Run("toolA is found", func(t *testing.T) {
+		if _, err := r.Lookup("myserver.toolA"); err != nil {
+			t.Errorf("toolA should be found after re-add: %v", err)
+		}
+	})
+
+	t.Run("toolB is not found", func(t *testing.T) {
+		if _, err := r.Lookup("myserver.toolB"); err == nil {
+			t.Error("toolB should not exist after re-add with fewer tools")
+		}
+	})
+}
+
 func TestDefaultProtected_appliesToUnlistedTools(t *testing.T) {
 	r := registry.New()
 	perm := &config.PermissionsConfig{Default: "protected"}

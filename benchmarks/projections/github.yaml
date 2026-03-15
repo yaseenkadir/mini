@@ -40,7 +40,7 @@ search_code:
   array_limits:
     items: 20
   depth_limit: 2
-  exclude: [score, git_url, download_url, _links]
+  exclude_always: [score, git_url, download_url, _links]
 
 get_file_contents:
   include: [type, name, path, size, sha, content, encoding]
@@ -61,9 +61,9 @@ search_repositories:
   array_limits:
     items: 10
   depth_limit: 2
-  exclude: [node_id, subscribers_url, subscription_url, notifications_url, hooks_url, teams_url, keys_url]
+  exclude_always: [node_id, subscribers_url, subscription_url, notifications_url, hooks_url, teams_url, keys_url]
 
 "*":
   depth_limit: 3
   auto_strip_threshold: 500
-  exclude: [node_id, url, html_url, diff_url, patch_url, issue_url, comments_url, review_comments_url, statuses_url, commits_url, pulls_url, issue_events_url, events_url, labels_url, collaborators_url, teams_url, hooks_url, issue_search_url, issues_url, keys_url, forks_url, git_url, ssh_url, clone_url, svn_url, mirror_url, archive_url, downloads_url, stargazers_url, contributors_url, subscribers_url, subscription_url, merges_url, compare_url, contents_url, blobs_url, git_tags_url, git_refs_url, trees_url, statuses_url, languages_url, milestones_url, notifications_url, assignees_url, branches_url, tags_url, _links]
+  exclude_always: [node_id, url, html_url, diff_url, patch_url, issue_url, comments_url, review_comments_url, statuses_url, commits_url, pulls_url, issue_events_url, events_url, labels_url, collaborators_url, teams_url, hooks_url, issue_search_url, issues_url, keys_url, forks_url, git_url, ssh_url, clone_url, svn_url, mirror_url, archive_url, downloads_url, stargazers_url, contributors_url, subscribers_url, subscription_url, merges_url, compare_url, contents_url, blobs_url, git_tags_url, git_refs_url, trees_url, statuses_url, languages_url, milestones_url, notifications_url, assignees_url, branches_url, tags_url, _links]

@@ -3,13 +3,13 @@ list_issues:
   array_limits:
     default: 25
   depth_limit: 2
-  exclude: [metadata, pluginActions, pluginContexts, pluginIssues, seenBy, statusDetails, subscriptionDetails, userReport, annotations, permalink, shareId, logger, type, isPublic, hasSeen, isSubscribed, isBookmarked, numComments, assignedTo]
+  exclude_always: [metadata, pluginActions, pluginContexts, pluginIssues, seenBy, statusDetails, subscriptionDetails, userReport, annotations, permalink, shareId, logger, type, isPublic, hasSeen, isSubscribed, isBookmarked, numComments, assignedTo]
   string_limits:
     message: 300
 
 get_issue_details:
   depth_limit: 3
-  exclude: [metadata, pluginActions, pluginContexts, pluginIssues, seenBy, userReport, annotations]
+  exclude_always: [metadata, pluginActions, pluginContexts, pluginIssues, seenBy, userReport, annotations]
   string_limits:
     message: 1000
 

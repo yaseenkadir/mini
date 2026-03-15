@@ -15,11 +15,12 @@ func proxyToolSchemas() []map[string]any {
 func listSchema() map[string]any {
 	return map[string]any{
 		"name":        "list",
-		"description": "List or search tools across all connected MCP servers. No params: compact index. query: keyword search with schemas. tool+detail: full schema for one tool.",
+		"description": "List or search tools across all connected MCP servers. No params: compact index. query: keyword search. tool+detail: full schema for one tool. hidden:true: include hidden tools (if permitted).",
 		"inputSchema": schema(map[string]any{
 			"query":  prop("string", "Keyword search query"),
 			"tool":   prop("string", "Full tool name (server.tool) for detail lookup"),
 			"detail": prop("boolean", "Return full schema for the specified tool"),
+			"hidden": prop("boolean", "Include hidden tools in results (admin/audit use)"),
 		}),
 	}
 }
@@ -55,7 +56,7 @@ func configureSchema() map[string]any {
 			"status (server health + response store stats); " +
 			"set_projection (tune response fields for a tool — live + persisted, or session_only:true for temporary); " +
 			"reload (re-read projection files from disk without restart); " +
-			"add_server (connect a new upstream MCP mid-session, persisted to disk); " +
+			"add_server (connect a new upstream MCP mid-session, not persisted); " +
 			"remove_server (disconnect upstream). " +
 			"Use set_projection to reduce noise when tool responses are too large.",
 		"inputSchema": schema(map[string]any{

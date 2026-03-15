@@ -55,30 +55,41 @@ func parseResponse(t *testing.T, data []byte) map[string]any {
 func serve(t *testing.T, srv *server.Server, input []byte) map[string]any {
 	t.Helper()
 	ctx := context.Background()
-	in := bytes.NewReader(input)
-	var out bytes.Buffer
 
-	// Run initialize first so MCP handshake is complete
-	initReq := rpc("initialize", map[string]any{
+	var callReq struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(input), &callReq); err != nil || len(callReq.ID) == 0 {
+		t.Fatalf("serve: could not extract id from input: %s", input)
+	}
+	wantID := string(callReq.ID)
+
+	initParams, _ := json.Marshal(map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "test", "version": "0"},
 	})
-	fullInput := append(initReq, input...)
-	in = bytes.NewReader(fullInput)
+	initReq, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": json.RawMessage(initParams)})
+	fullInput := append(append(initReq, '\n'), input...)
 
+	var out bytes.Buffer
 	done := make(chan error, 1)
-	go func() {
-		done <- srv.Serve(ctx, in, &out)
-	}()
+	go func() { done <- srv.Serve(ctx, bytes.NewReader(fullInput), &out) }()
 	<-done
 
-	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n"))
-	if len(lines) < 2 {
-		t.Fatalf("expected at least 2 response lines, got: %s", out.String())
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var msg struct {
+			ID json.RawMessage `json:"id"`
+		}
+		if err := json.Unmarshal(line, &msg); err != nil {
+			continue
+		}
+		if string(msg.ID) == wantID {
+			return parseResponse(t, line)
+		}
 	}
-	// Last line is the response to our actual call
-	return parseResponse(t, lines[len(lines)-1])
+	t.Fatalf("no response with id=%s found in output: %s", wantID, out.String())
+	return nil
 }
 
 func toolResultText(t *testing.T, resp map[string]any) string {

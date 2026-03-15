@@ -51,6 +51,10 @@ type Config struct {
 	// NoVersionHeader disables the X-Minimcp-Version header on outbound HTTP requests.
 	NoVersionHeader bool `yaml:"no_version_header"`
 
+	// DisableListHidden prevents agents from using list(hidden:true) to discover
+	// hidden tools. When false (default), agents and admins can audit hidden tools.
+	DisableListHidden bool `yaml:"disable_list_hidden"`
+
 	// DangerousAllowRuntimeStdio permits add_server to launch arbitrary stdio
 	// subprocesses at runtime. Off by default — stdio transports exec commands
 	// and should only be registered at startup from trusted config files.
@@ -61,9 +65,17 @@ type Config struct {
 	// test environments where upstreams run on localhost.
 	DangerousAllowPrivateURLs bool `yaml:"dangerous_allow_private_urls"`
 
+	// DaemonPort is the TCP port the daemon listens on. Default: 4857.
+	// Agents connect to http://127.0.0.1:<DaemonPort>/mcp.
+	DaemonPort int `yaml:"daemon_port"`
+
 	// Servers is a list of upstream MCP server configs (alternative to servers/ dir).
 	Servers []ServerConfig `yaml:"servers,omitempty"`
 }
+
+// SessionModePerSession is the session_mode value that gives each session its own upstream connection.
+// The default (empty string or "shared") pools connections across sessions.
+const SessionModePerSession = "per_session"
 
 var DefaultContentFields = []string{
 	"body", "description", "text", "readme", "content", "message", "summary", "patch",
@@ -82,6 +94,7 @@ func DefaultConfig() *Config {
 		LogLevel:                "info",
 		ContentFields:           DefaultContentFields,
 		AutoStripThreshold:      500,
+		DaemonPort:              4857,
 	}
 }
 
@@ -128,6 +141,11 @@ type ServerConfig struct {
 	// upstream. New requests beyond this limit are rejected immediately with an
 	// error rather than queuing. 0 means unlimited (default).
 	MaxPendingRequests int `yaml:"max_pending_requests,omitempty"`
+
+	// SessionMode controls upstream connection sharing:
+	//   "shared" (default) — one connection pooled across all sessions (stateless APIs)
+	//   "per_session"      — one connection per session (Playwright, Puppeteer, Memory)
+	SessionMode string `yaml:"session_mode,omitempty"`
 
 	// Enabled defaults to true.
 	Enabled *bool `yaml:"enabled,omitempty"`
@@ -198,30 +216,13 @@ type ActionConfig struct {
 
 // ProjectionConfig defines how to trim tool responses.
 type ProjectionConfig struct {
-	// Mode: "slim" for aggressive truncation preset. Empty = default behaviour.
-	Mode string `yaml:"mode,omitempty"`
-
-	// Include: only these top-level fields survive. Empty = keep all.
-	Include []string `yaml:"include,omitempty"`
-
-	// ExcludeAlways: these fields are always stripped.
-	ExcludeAlways []string `yaml:"exclude_always,omitempty"`
-
-	// Passthrough: these fields always survive regardless of include/exclude.
-	Passthrough []string `yaml:"passthrough,omitempty"`
-
-	// ArrayLimits: max items per named array field.
-	ArrayLimits map[string]int `yaml:"array_limits,omitempty"`
-
-	// StringLimits: max chars per named string field.
-	StringLimits map[string]int `yaml:"string_limits,omitempty"`
-
-	// DepthLimit: max nesting depth. 0 = use global default.
-	DepthLimit int `yaml:"depth_limit,omitempty"`
-
-	// StripContent: strip HTML/Markdown from string fields when true.
-	StripContent bool `yaml:"strip_content,omitempty"`
-
-	// Format overrides the global response format for this tool: "json" or "yaml".
-	Format string `yaml:"format,omitempty"`
+	Mode          string         `yaml:"mode,omitempty"          json:"mode,omitempty"`
+	Include       []string       `yaml:"include,omitempty"       json:"include,omitempty"`
+	ExcludeAlways []string       `yaml:"exclude_always,omitempty" json:"exclude_always,omitempty"`
+	Passthrough   []string       `yaml:"passthrough,omitempty"   json:"passthrough,omitempty"`
+	ArrayLimits   map[string]int `yaml:"array_limits,omitempty"  json:"array_limits,omitempty"`
+	StringLimits  map[string]int `yaml:"string_limits,omitempty" json:"string_limits,omitempty"`
+	DepthLimit    int            `yaml:"depth_limit,omitempty"   json:"depth_limit,omitempty"`
+	StripContent  bool           `yaml:"strip_content,omitempty" json:"strip_content,omitempty"`
+	Format        string         `yaml:"format,omitempty"        json:"format,omitempty"`
 }

@@ -35,6 +35,20 @@ minimcp is an MCP proxy that sits between AI agents (Claude, Cursor, etc.) and u
 - `minimcp auth <server>` for OAuth flows
 - `--from-claude` import from Claude Desktop and Claude Code config files
 - `configure` tool for runtime introspection and control
+- `minimcp bench` — token reduction benchmarks across projection modes
+- `minimcp test` — CI-safe health check (connects to each upstream, exits 1 on failure)
+- `minimcp init` — interactive setup wizard
+
+**HTTP mode and daemon**
+- `minimcp serve --http :4857` to also accept HTTP/SSE connections alongside stdio
+- `minimcp daemon` — shared background daemon; multiple agents connect via HTTP without spawning new subprocesses
+- stdio `serve` auto-detects a running daemon and proxies through it (transparent to agents)
+
+**Observability**
+- Per-call: `estimated_raw_tokens`, `estimated_tokens_saved`, `latency_ms` in every exec response envelope
+- Per-session: call count, error count, total latency, estimated tokens saved (via `configure status`)
+- Per-upstream: same stats surfaced in status report
+- All token counts clearly labeled as estimates
 
 **Security**
 - Server name validation at all input boundaries (prevents path traversal)
@@ -52,17 +66,11 @@ Priority is impact on developer workflows — making agents faster, cheaper, saf
 
 ### v0.2 — Observability & Developer Experience
 
-The biggest friction in v0.1 is debugging: when something goes wrong you can't see what's happening.
-
-**Structured metrics**
-- Per-tool call counts, error rates, latency histograms
-- Exposed via `configure status` and optionally a Prometheus `/metrics` endpoint
-- *Code changes*: add `internal/metrics` package; instrument `callUpstream` and reconnect loop
-
-**`minimcp test` command**
-- Verify each configured upstream connects, authenticates, and lists tools
-- Shows tool count, latency, auth status
-- *Code changes*: new `cmd/minimcp/test.go` that calls `AddUpstream` + `ListTools` and prints results
+**`/metrics` endpoint on the daemon**
+- Expose per-tool call counts, error rates, and latency histograms as JSON at `GET /metrics`
+- Builds on per-session and per-upstream counters already tracked in v0.1
+- Format: human-readable JSON by default; optional `?format=prometheus` for Prometheus text format
+- *Code changes*: HTTP handler on daemon's existing port; no new dependencies for JSON mode
 
 **Hot reload**
 - `SIGHUP` or `configure reload` reloads server configs without dropping existing connections
@@ -247,6 +255,14 @@ Once agents run autonomously, you need to know what they did and what it cost.
 - Performance benchmarks (calls/sec, p99 latency, memory at scale)
 - `minimcp validate` command that checks config for common mistakes
 - Integration test suite against real public MCP servers (GitHub, filesystem) run in CI
+
+**Internationalisation (i18n)**
+- User-facing strings (error messages, list output, CLI help) extracted to locale files
+- `MINIMCP_LANG` env var or `language: en` config key selects locale; falls back to `en`
+- Embedded locale files via `embed.FS` — no external dependency
+- At minimum: English (baseline), Japanese, and Simplified Chinese locale files
+- CI validates locale files are complete against the English baseline
+- *Code changes*: `internal/i18n` package; `T(key, args...)` helper used throughout; `cmd/minimcp/locales/` directory
 
 ---
 

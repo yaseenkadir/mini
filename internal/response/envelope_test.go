@@ -29,7 +29,7 @@ func TestInlineSmallResponse(t *testing.T) {
 	raw := json.RawMessage(`{"status":"ok","id":"abc"}`)
 	data := map[string]any{"status": "ok", "id": "abc"}
 
-	env, _, err := builder.Build("ci", "getStatus", raw, data, nil, nil)
+	env, _, err := builder.Build(response.BuildParams{Server: "ci", Tool: "getStatus", Raw: raw, Summary: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestFileWrittenForLargeProjectedResponse(t *testing.T) {
 	// summary is large — should trigger file write
 	data := map[string]any{"status": "ok", "body": "this projected summary has lots of text that exceeds the threshold"}
 
-	env, _, err := builder.Build("ci", "getPage", raw, data, nil, nil)
+	env, _, err := builder.Build(response.BuildParams{Server: "ci", Tool: "getPage", Raw: raw, Summary: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestSmallProjectionInlinedDespiteLargeRaw(t *testing.T) {
 	// projection stripped the body — small summary should inline
 	data := map[string]any{"status": "ok"}
 
-	env, _, err := builder.Build("ci", "getPage", raw, data, []string{"body"}, nil)
+	env, _, err := builder.Build(response.BuildParams{Server: "ci", Tool: "getPage", Raw: raw, Summary: data, Elided: []string{"body"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestElidedKeys(t *testing.T) {
 	data := map[string]any{"a": 1}
 	elided := []string{"b", "c"}
 
-	env, _, err := builder.Build("s", "t", raw, data, elided, nil)
+	env, _, err := builder.Build(response.BuildParams{Server: "s", Tool: "t", Raw: raw, Summary: data, Elided: elided})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestCallStatsReduction(t *testing.T) {
 	raw := json.RawMessage(`{"status":"ok","body":"this is a large response with lots of text content that exceeds the threshold"}`)
 	data := map[string]any{"status": "ok"}
 
-	_, stats, err := builder.Build("ci", "getPage", raw, data, nil, nil)
+	_, stats, err := builder.Build(response.BuildParams{Server: "ci", Tool: "getPage", Raw: raw, Summary: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,9 +186,10 @@ func TestLoadExistingSkipsExpired(t *testing.T) {
 
 func TestStoreDiskBudget(t *testing.T) {
 	dir := t.TempDir()
-	store, _ := response.NewStore(dir, time.Hour, 0, time.Hour)
+	// Use 1 MB budget; write files large enough (600 KB each) to overflow.
+	store, _ := response.NewStore(dir, time.Hour, 1, time.Hour)
 
-	raw, _ := json.Marshal(map[string]any{"x": "y"})
+	raw := []byte(`{"data":"` + strings.Repeat("x", 600*1024) + `"}`)
 	for range 5 {
 		store.WriteRaw(raw)
 	}

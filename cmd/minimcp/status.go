@@ -63,6 +63,7 @@ func runStatus(configDir string) {
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tTRANSPORT\tSTATUS\tTOOLS")
+	var anyFailed bool
 	for _, sc := range servers {
 		if !isEnabled(sc) {
 			fmt.Fprintf(w, "%s\t-\tdisabled\t-\n", sc.Name)
@@ -74,10 +75,14 @@ func runStatus(configDir string) {
 		}
 		if err := srv.AddUpstream(ctx, sc); err != nil {
 			fmt.Fprintf(w, "%s\t%s\terror: %v\t-\n", sc.Name, transport, err)
+			anyFailed = true
 			continue
 		}
 		n := srv.ToolCount(sc.Name)
 		fmt.Fprintf(w, "%s\t%s\tok\t%d\n", sc.Name, transport, n)
 	}
 	w.Flush()
+	if anyFailed {
+		os.Exit(1)
+	}
 }
