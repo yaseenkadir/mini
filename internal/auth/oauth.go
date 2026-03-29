@@ -11,6 +11,12 @@ import (
 	"github.com/mcpmini/mini/internal/config"
 )
 
+// PKCEResult is the outcome of an OAuth2 PKCE flow.
+type PKCEResult struct {
+	Token *oauth2.Token
+	Err   error
+}
+
 func configFrom(ac *config.AuthConfig) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     ac.ClientID,
@@ -27,38 +33,54 @@ func configFrom(ac *config.AuthConfig) *oauth2.Config {
 // openBrowser is called with the auth URL; if it returns an error the URL is
 // printed to stdout for manual copy-paste.
 func PKCEFlow(ctx context.Context, ac *config.AuthConfig, openBrowser func(string) error) (*oauth2.Token, error) {
-	cfg := configFrom(ac)
-
-	verifier := oauth2.GenerateVerifier()
-	state := oauth2.GenerateVerifier() // also fine for state nonce
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	authURL, doneCh, err := StartPKCEFlow(ctx, ac)
 	if err != nil {
-		return nil, fmt.Errorf("listen for callback: %w", err)
+		return nil, err
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
-	cfg.RedirectURL = redirectURI
-
-	authURL := cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 	if err := openBrowser(authURL); err != nil {
 		fmt.Printf("Open this URL in your browser:\n%s\n\n", authURL)
 	}
+	result := <-doneCh
+	return result.Token, result.Err
+}
+
+// StartPKCEFlow starts an OAuth2 PKCE flow without blocking.
+// Returns the authorization URL and a channel that receives the result when
+// the user completes the flow (or ctx is cancelled).
+func StartPKCEFlow(ctx context.Context, ac *config.AuthConfig) (authURL string, done <-chan PKCEResult, err error) {
+	cfg := configFrom(ac)
+
+	verifier := oauth2.GenerateVerifier()
+	state := oauth2.GenerateVerifier()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, fmt.Errorf("listen for callback: %w", err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	cfg.RedirectURL = fmt.Sprintf("http://127.0.0.1:%d/callback", port)
+
+	url := cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 
 	codeCh := make(chan string, 1)
 	srv := &http.Server{Handler: callbackHandler(state, codeCh)}
 	go srv.Serve(listener) //nolint:errcheck
 
-	var code string
-	select {
-	case code = <-codeCh:
-	case <-ctx.Done():
-		srv.Close()
-		return nil, ctx.Err()
-	}
-	srv.Close()
+	resultCh := make(chan PKCEResult, 1)
+	go func() {
+		defer srv.Close()
+		var code string
+		select {
+		case code = <-codeCh:
+		case <-ctx.Done():
+			resultCh <- PKCEResult{Err: ctx.Err()}
+			return
+		}
+		token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+		resultCh <- PKCEResult{Token: token, Err: err}
+	}()
 
-	return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	return url, resultCh, nil
 }
 
 // Refresh exchanges a refresh token for a new access token.

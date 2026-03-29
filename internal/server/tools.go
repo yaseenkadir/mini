@@ -57,7 +57,9 @@ func configureSchema() map[string]any {
 			"set_projection (tune response fields for a tool — live + persisted, or session_only:true for temporary); " +
 			"reload (re-read projection files from disk without restart); " +
 			"add_server (connect a new upstream MCP mid-session, not persisted); " +
-			"remove_server (disconnect upstream). " +
+			"remove_server (disconnect upstream); " +
+			"start_auth (begin OAuth2 PKCE flow for a server — returns URL for user to visit; reconnects automatically on completion); " +
+			"auth_status (check whether a valid OAuth token exists for a server). " +
 			"Use set_projection to reduce noise when tool responses are too large.",
 		"inputSchema": schema(map[string]any{
 			"action":       prop("string", "status | set_projection | reload | add_server | remove_server"),

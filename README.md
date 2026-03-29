@@ -1,6 +1,6 @@
-# minimcp
+# mini
 
-An MCP proxy with two goals:
+mini: an MCP proxy with two goals:
 
 1. **Reduce token overhead from MCP responses** — upstream tool responses are often enormous; your agent pays for every token on every turn
 2. **Allow agents to act more autonomously** — better signal-to-noise means fewer interruptions, less confusion, and agents that can complete tasks without constant course-correction
@@ -17,13 +17,13 @@ For a deeper look at how the agentic loop works:
 - [Claude Code: How agents work](https://docs.anthropic.com/en/docs/claude-code/overview)
 - [OpenAI: Building effective agents](https://platform.openai.com/docs/guides/agents)
 
-## What minimcp does
+## What mini does
 
-minimcp sits between your agent and every MCP server. Agents see one proxy with four tools instead of many servers with hundreds of tools.
+mini sits between your agent and every MCP server. Agents see one proxy with four tools instead of many servers with hundreds of tools.
 
 ```
 agent
-  └── minimcp (stdio MCP server)
+  └── mini (stdio MCP server)
         ├── list           → discover tools across all upstreams
         ├── exec           → call open-permission tools
         ├── exec_protected → call protected tools (requires approval)
@@ -37,7 +37,7 @@ agent
 
 - **Response projection** — per-tool config to include/exclude fields, cap array sizes, limit string lengths, set depth limits. A 20,000-token PR list becomes a 400-token summary.
 - **Content stripping** — HTML and Markdown automatically stripped from large text fields (PR bodies, file contents, descriptions). Agents rarely benefit from raw markup.
-- **Response files** — large responses written to `~/.minimcp/responses/` with a slim summary returned inline. The agent gets shape + key fields + a file path to drill into if needed, instead of a wall of JSON.
+- **Response files** — large responses written to `~/.mini/responses/` with a slim summary returned inline. The agent gets shape + key fields + a file path to drill into if needed, instead of a wall of JSON.
 - **Custom actions** — virtual tools with pre-filled arguments so agents make fewer, more targeted calls instead of fetching everything and filtering locally.
 - **Permission tiers** — hide irrelevant or dangerous tools entirely, reducing `list` output and eliminating tools the agent might call unnecessarily.
 
@@ -46,23 +46,23 @@ agent
 **Prerequisites:** Go 1.26.1+
 
 ```bash
-go build -o minimcp ./cmd/minimcp
+go build -o mini ./cmd/mini
 ```
 
 **Add a server:**
 
 ```bash
 # HTTP/SSE upstream
-minimcp add github --url https://api.githubcopilot.com/mcp/
+mini add github --url https://api.githubcopilot.com/mcp/
 
 # Stdio subprocess
-minimcp add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/project
+mini add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/project
 ```
 
-**Config directory** (default `~/.minimcp`):
+**Config directory** (default `~/.mini`):
 
 ```
-~/.minimcp/
+~/.mini/
   config.yaml          # global settings
   servers/
     github.yaml        # one file per upstream
@@ -77,9 +77,9 @@ minimcp add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/p
 ```json
 {
   "mcpServers": {
-    "minimcp": {
-      "command": "/path/to/minimcp",
-      "args": ["--config", "/path/to/.minimcp"]
+    "mini": {
+      "command": "/path/to/mini",
+      "args": ["--config", "/path/to/.mini"]
     }
   }
 }
@@ -88,33 +88,37 @@ minimcp add filesystem npx -y @modelcontextprotocol/server-filesystem /path/to/p
 **Import from existing config:**
 
 ```bash
-minimcp add --from-claude ~/.claude.json     # Claude Code
-minimcp add --from-claude ~/Library/Application\ Support/Claude/claude_desktop_config.json
+mini add --from-claude ~/.claude.json                  # Claude Code
+mini add --from-claude ~/Library/Application\ Support/Claude/claude_desktop_config.json  # Claude Desktop
+mini add --from-cursor ~/.cursor/mcp.json              # Cursor
+mini add --from-codex ~/.codex/config.toml             # OpenAI Codex CLI
+mini add --from-gemini ~/.config/gemini/settings.json  # Gemini CLI
+mini add --from-openclaw ~/.openclaw/openclaw.json     # OpenClaw (MoltBot)
 ```
 
 ## Daemon mode
 
-Run minimcp as a shared background daemon so multiple agents can connect without each spawning their own subprocess:
+Run mini as a shared background daemon so multiple agents can connect without each spawning their own subprocess:
 
 ```bash
-minimcp daemon          # start the daemon (binds to 127.0.0.1, random port)
-minimcp daemon status   # show port + active sessions
+mini daemon          # start the daemon (binds to 127.0.0.1, random port)
+mini daemon status   # show port + active sessions
 ```
 
-When a daemon is running, `minimcp serve` (the stdio entry point) auto-detects it and proxies through it transparently — agents don't need to know or care.
+When a daemon is running, `mini serve` (the stdio entry point) auto-detects it and proxies through it transparently — agents don't need to know or care.
 
 You can also expose an HTTP/MCP endpoint directly:
 
 ```bash
-minimcp serve --http :4857   # stdio + HTTP on :4857
+mini serve --http :4857   # stdio + HTTP on :4857
 ```
 
-The daemon port is stored in `~/.minimcp/daemon.port` and the HTTP endpoint is always localhost-only.
+The daemon port is stored in `~/.mini/daemon.port` and the HTTP endpoint is always localhost-only.
 
 ## Response projection
 
 ```yaml
-# ~/.minimcp/projections/github.yaml
+# ~/.mini/projections/github.yaml
 list_pull_requests:
   include: [number, title, state, user, created_at, draft]
   array_limits:
@@ -135,7 +139,7 @@ get_file_contents:
 ## Permissions
 
 ```yaml
-# ~/.minimcp/servers/github.yaml
+# ~/.mini/servers/github.yaml
 permissions:
   default: open
   protected:
@@ -151,7 +155,7 @@ permissions:
 ## Authentication
 
 ```yaml
-# ~/.minimcp/servers/github.yaml
+# ~/.mini/servers/github.yaml
 auth:
   type: bearer
   token: ${GITHUB_TOKEN}   # env var expansion
@@ -166,7 +170,7 @@ auth:
 ```
 
 ```bash
-minimcp auth github   # opens browser, stores token
+mini auth github   # opens browser, stores token
 ```
 
 ## Security defaults

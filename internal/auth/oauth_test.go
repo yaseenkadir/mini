@@ -159,6 +159,30 @@ func TestTokenSaveLoad(t *testing.T) {
 	}
 }
 
+func TestStartPKCEFlow_nonBlocking(t *testing.T) {
+	mock := newMockAuthServer(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	authURL, doneCh, err := auth.StartPKCEFlow(ctx, mock.authConfig())
+	if err != nil {
+		t.Fatalf("StartPKCEFlow: %v", err)
+	}
+	if authURL == "" {
+		t.Fatal("expected non-empty auth URL")
+	}
+	// Simulate browser completing the flow.
+	simulateBrowser(authURL) //nolint:errcheck
+	result := <-doneCh
+	if result.Err != nil {
+		t.Fatalf("StartPKCEFlow result error: %v", result.Err)
+	}
+	if result.Token.AccessToken != "test-access-token" {
+		t.Errorf("access token = %q, want %q", result.Token.AccessToken, "test-access-token")
+	}
+}
+
 func TestIsNotFound(t *testing.T) {
 	_, err := auth.Load(t.TempDir(), "nonexistent")
 	if !auth.IsNotFound(err) {

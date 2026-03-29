@@ -39,6 +39,10 @@ func (s *Server) handleConfigure(ctx context.Context, raw json.RawMessage, sessi
 		return s.addServerRuntime(ctx, p)
 	case "remove_server":
 		return s.removeServerRuntime(p.ServerName)
+	case "start_auth":
+		return s.handleStartAuth(p.ServerName)
+	case "auth_status":
+		return s.handleAuthStatus(p.ServerName)
 	default:
 		return nil, fmt.Errorf("unknown configure action: %s", p.Action)
 	}
