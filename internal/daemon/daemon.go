@@ -1,5 +1,5 @@
 // Package daemon provides helpers for detecting, starting, and communicating
-// with a running minimcp daemon process.
+// with a running mini daemon process.
 package daemon
 
 import (

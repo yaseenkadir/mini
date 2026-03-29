@@ -39,7 +39,7 @@ func Load(configDir string) (*Config, []ServerConfig, error) {
 	return cfg, servers, nil
 }
 
-// loadProjectionConfigs reads ~/.minimcp/projections/<server>.yaml files.
+// loadProjectionConfigs reads ~/.mini/projections/<server>.yaml files.
 // Each file is map[tool-name]*ProjectionConfig.
 func loadProjectionConfigs(dir string) (map[string]map[string]*ProjectionConfig, error) {
 	pattern := filepath.Join(dir, "projections", "*.yaml")
@@ -135,7 +135,7 @@ func loadServerConfig(path string) (*ServerConfig, error) {
 	return &s, nil
 }
 
-// LoadActions reads ~/.minimcp/actions/*.yaml files.
+// LoadActions reads ~/.mini/actions/*.yaml files.
 // Each file defines a single ActionConfig.
 func LoadActions(dir string) ([]ActionConfig, error) {
 	pattern := filepath.Join(dir, "actions", "*.yaml")
@@ -186,5 +186,5 @@ func deduplicateServers(servers []ServerConfig) []ServerConfig {
 
 func DefaultConfigDir() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".minimcp")
+	return filepath.Join(home, ".mini")
 }

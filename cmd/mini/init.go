@@ -121,11 +121,11 @@ func createConfigDirs(configDir string) error {
 func printInstallInstructions() {
 	binPath, _ := os.Executable()
 	if binPath == "" {
-		binPath = "/usr/local/bin/minimcp"
+		binPath = "/usr/local/bin/mini"
 	}
-	fmt.Println("\nAdd minimcp to your agent's MCP config:")
+	fmt.Println("\nAdd mini to your agent's MCP config:")
 	fmt.Println(renderMinimcpInstallJSON(binPath))
-	fmt.Println("\nFor Claude Code: claude mcp add minimcp " + binPath)
+	fmt.Println("\nFor Claude Code: claude mcp add mini " + binPath)
 }
 
 func interactivePrompter(scanner *bufio.Scanner, autoYes bool) func(string) bool {

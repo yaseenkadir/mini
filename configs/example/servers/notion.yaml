@@ -2,7 +2,7 @@ name: notion
 command: npx
 args: [-y, "@notionhq/notion-mcp-server"]
 # After adding this server, authorize it:
-#   minimcp auth notion
+#   mini auth notion
 auth:
   type: oauth2
   client_id: "${NOTION_CLIENT_ID}"

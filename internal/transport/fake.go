@@ -8,13 +8,15 @@ import (
 
 // FakeConnection is a test double for Connection.
 type FakeConnection struct {
-	Tools    []ToolDefinition
-	Responses map[string]json.RawMessage // keyed by method
-	Closed   bool
-	Err      error
+	Tools      []ToolDefinition
+	Responses  map[string]json.RawMessage // keyed by method
+	Closed     bool
+	Err        error
+	LastParams json.RawMessage // params from the most recent Call invocation
 }
 
-func (f *FakeConnection) Call(_ context.Context, method string, _ json.RawMessage) (json.RawMessage, error) {
+func (f *FakeConnection) Call(_ context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	f.LastParams = params
 	if f.Err != nil {
 		return nil, f.Err
 	}

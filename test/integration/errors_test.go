@@ -51,10 +51,10 @@ func TestError_upstreamNeverStarts(t *testing.T) {
 	cfg := t.TempDir()
 	writeServerConfig(t, cfg, "bad", "name: bad\ncommand: /nonexistent_binary_xyz_does_not_exist\n")
 
-	cmd := exec.Command(minimcpBin, "--config", cfg, "serve")
+	cmd := exec.Command(miniBin, "--config", cfg, "serve")
 	cmd.Stdin, _ = os.Open(os.DevNull)
 	if err := cmd.Run(); err == nil {
-		t.Error("minimcp should exit non-zero when upstream binary does not exist")
+		t.Error("mini should exit non-zero when upstream binary does not exist")
 	}
 }
 

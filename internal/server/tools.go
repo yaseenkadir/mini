@@ -2,7 +2,7 @@ package server
 
 import "encoding/json"
 
-// proxyToolSchemas returns the 4 tools minimcp exposes to agents.
+// proxyToolSchemas returns the 4 tools mini exposes to agents.
 func proxyToolSchemas() []map[string]any {
 	return []map[string]any{
 		listSchema(),
@@ -52,7 +52,7 @@ func execProtectedSchema() map[string]any {
 func configureSchema() map[string]any {
 	return map[string]any{
 		"name": "configure",
-		"description": "Runtime admin for minimcp. Actions: " +
+		"description": "Runtime admin for mini. Actions: " +
 			"status (server health + response store stats); " +
 			"set_projection (tune response fields for a tool — live + persisted, or session_only:true for temporary); " +
 			"reload (re-read projection files from disk without restart); " +

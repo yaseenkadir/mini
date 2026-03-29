@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 func configFrom(ac *config.AuthConfig) *oauth2.Config {
@@ -80,6 +80,11 @@ func callbackHandler(state string, codeCh chan<- string) http.Handler {
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		codeCh <- q.Get("code")
+		// Non-blocking send: if the channel is already full (browser retry,
+		// double-click, or network retry), don't leak this goroutine.
+		select {
+		case codeCh <- q.Get("code"):
+		default:
+		}
 	})
 }

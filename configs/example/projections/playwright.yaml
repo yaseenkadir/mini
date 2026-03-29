@@ -1,5 +1,5 @@
 # Default projections for @playwright/mcp.
-# Install to ~/.minimcp/projections/playwright.yaml
+# Install to ~/.mini/projections/playwright.yaml
 #
 # Playwright returns accessibility tree snapshots after most interactions.
 # Each snapshot can be 30-100KB of nested tree text. These projections cap the damage.

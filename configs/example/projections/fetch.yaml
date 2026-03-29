@@ -1,5 +1,5 @@
 # Default projections for mcp-server-fetch (uvx mcp-server-fetch).
-# Install to ~/.minimcp/projections/fetch.yaml
+# Install to ~/.mini/projections/fetch.yaml
 #
 # fetch converts web pages to markdown. Responses can be large (full HTML pages).
 # Aggressive string truncation keeps responses manageable.

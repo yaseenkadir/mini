@@ -164,7 +164,7 @@ func noiseField(key string, val any) bool {
 	}
 	switch l {
 	case "node_id", "gravatar_id", "sha", "git_url", "download_url",
-		"upload_url", "tarball_url", "zipball_url", "assets_url", "url":
+		"upload_url", "tarball_url", "zipball_url", "assets_url":
 		return true
 	}
 	if s, ok := val.(string); ok && len(s) == 40 && isHex(s) {

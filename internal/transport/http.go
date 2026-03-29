@@ -152,6 +152,9 @@ func parseRetryAfter(h string) time.Duration {
 func (c *HTTPConnection) setRequestHeaders(req *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	// Spec (Streamable HTTP): client MUST include MCP-Protocol-Version on all
+	// post-initialize requests so the server can reject version mismatches.
+	req.Header.Set("MCP-Protocol-Version", ProtocolVersion)
 	if !c.noVersionHeader {
 		req.Header.Set("X-Minimcp-Version", Version)
 	}
@@ -229,10 +232,26 @@ func (c *HTTPConnection) initHandshake(ctx context.Context) error {
 	params, _ := json.Marshal(InitializeParams{
 		ProtocolVersion: ProtocolVersion,
 		Capabilities:    map[string]any{},
-		ClientInfo:      ClientInfo{Name: "minimcp", Version: "0.1.0"},
+		ClientInfo:      ClientInfo{Name: "mini", Version: "0.1.0"},
 	})
-	_, err := c.Call(ctx, "initialize", params)
-	return err
+	if _, err := c.Call(ctx, "initialize", params); err != nil {
+		return err
+	}
+	// Spec: client MUST send notifications/initialized after a successful
+	// initialize response. Stdio sends this in stdio.go:initialize; HTTP must
+	// send it here as a separate POST with no expected response (notification).
+	notif, _ := json.Marshal(Notification{JSONRPC: "2.0", Method: NotificationInitialized})
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(notif))
+	if err != nil {
+		return fmt.Errorf("notifications/initialized: %w", err)
+	}
+	c.setRequestHeaders(httpReq)
+	resp, err := c.client.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("notifications/initialized: %w", err)
+	}
+	resp.Body.Close()
+	return nil
 }
 
 func (c *HTTPConnection) Health(ctx context.Context) error {

@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 // LoadFixtures walks benchDir/fixtures/<server>/<tool>.json and pairs each

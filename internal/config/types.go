@@ -1,6 +1,6 @@
 package config
 
-// Config is the top-level minimcp configuration.
+// Config is the top-level mini configuration.
 type Config struct {
 	// ListenMode is how the proxy exposes itself to agents: "stdio" (default)
 	ListenMode string `yaml:"listen_mode"`
@@ -29,7 +29,7 @@ type Config struct {
 	AutoStripThreshold int `yaml:"auto_strip_threshold"`
 
 	// ResponseDir overrides where response files are written.
-	// Defaults to ~/.minimcp/responses/
+	// Defaults to ~/.mini/responses/
 	ResponseDir string `yaml:"response_dir"`
 
 	// ResponseTTL is how long response files live (e.g. "168h"). Default: 168h (7 days).
@@ -192,7 +192,7 @@ const (
 )
 
 // ActionConfig defines a virtual tool that pre-fills arguments for a real tool.
-// Actions live in ~/.minimcp/actions/<name>.yaml.
+// Actions live in ~/.mini/actions/<name>.yaml.
 type ActionConfig struct {
 	// Name is the virtual tool name (without server prefix).
 	Name string `yaml:"name"`

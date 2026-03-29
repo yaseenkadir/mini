@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 func TestSanitizeLine_passthrough(t *testing.T) {

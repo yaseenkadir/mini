@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/registry"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/registry"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func defs(names ...string) []transport.ToolDefinition {

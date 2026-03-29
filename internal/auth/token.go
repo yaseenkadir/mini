@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 func Load(configDir, serverName string) (*oauth2.Token, error) {

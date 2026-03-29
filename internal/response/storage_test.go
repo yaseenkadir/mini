@@ -336,9 +336,9 @@ func TestWritePair_marshalError(t *testing.T) {
 	}
 }
 
-func TestEvictIfNeeded_zeroBudget_isUnlimited(t *testing.T) {
+func TestEvictIfNeeded_zeroBudget_evictsAll(t *testing.T) {
 	dir := t.TempDir()
-	s, _ := NewStore(dir, time.Hour, 0, time.Hour) // 0 MB = unlimited
+	s, _ := NewStore(dir, time.Hour, 0, time.Hour) // 0 MB = zero space = evict before each write
 	defer s.Close()
 
 	for i := 0; i < 3; i++ {
@@ -348,7 +348,7 @@ func TestEvictIfNeeded_zeroBudget_isUnlimited(t *testing.T) {
 	}
 
 	count, _ := s.Stats()
-	if count != 3 {
-		t.Errorf("expected all 3 files retained with zero (unlimited) budget, got %d", count)
+	if count != 1 {
+		t.Errorf("expected 1 file retained (evict-all budget), got %d", count)
 	}
 }

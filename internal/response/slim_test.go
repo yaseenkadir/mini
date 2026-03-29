@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 func TestSlimifyBareArray(t *testing.T) {
@@ -158,7 +158,7 @@ func TestSlimifyURLNoise(t *testing.T) {
 			"events_url":     "https://api.github.com/repos/golang/go/issues/1/events", // drop
 			"labels_url":     "https://api.github.com/repos/golang/go/issues/1/labels{/name}", // drop (template)
 			"repository_url": "https://api.github.com/repos/golang/go", // drop
-			"url":            "https://api.github.com/repos/golang/go/issues/1", // drop (not html_url)
+			"url":            "https://api.github.com/repos/golang/go/issues/1", // keep — generic primary URL
 			"node_id":        "MDU6SXNzdWU0MDcx", // drop
 		},
 	}
@@ -169,7 +169,10 @@ func TestSlimifyURLNoise(t *testing.T) {
 	if _, ok := item["html_url"]; !ok {
 		t.Error("html_url should be kept")
 	}
-	for _, noisy := range []string{"comments_url", "events_url", "labels_url", "repository_url", "url", "node_id"} {
+	if _, ok := item["url"]; !ok {
+		t.Error("url should be kept (generic primary URL, not provider-specific suppression)")
+	}
+	for _, noisy := range []string{"comments_url", "events_url", "labels_url", "repository_url", "node_id"} {
 		if _, ok := item[noisy]; ok {
 			t.Errorf("%s should be dropped as noise", noisy)
 		}

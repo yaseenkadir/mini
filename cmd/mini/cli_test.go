@@ -11,17 +11,17 @@ import (
 	"testing"
 )
 
-func minimcpBin(t *testing.T) string {
+func miniBin(t *testing.T) string {
 	t.Helper()
 	bin := os.Getenv("MINIMCP_BIN")
 	if bin == "" {
 		// Try building it on the fly if running from the source tree.
 		tmp := t.TempDir()
-		out := filepath.Join(tmp, "minimcp")
+		out := filepath.Join(tmp, "mini")
 		cmd := exec.Command("go", "build", "-o", out, ".")
 		cmd.Dir = "."
 		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Skipf("could not build minimcp: %v\n%s", err, b)
+			t.Skipf("could not build mini: %v\n%s", err, b)
 		}
 		return out
 	}
@@ -50,7 +50,7 @@ func run(t *testing.T, bin, configDir string, args ...string) (stdout, stderr st
 }
 
 func TestCLI_ls_empty(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	stdout, _, code := run(t, bin, cfg, "ls")
 	if code != 0 {
@@ -62,7 +62,7 @@ func TestCLI_ls_empty(t *testing.T) {
 }
 
 func TestCLI_add_and_ls(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	_, _, code := run(t, bin, cfg, "add", "myserver", "--url", "http://localhost:9999")
@@ -88,7 +88,7 @@ func TestCLI_add_and_ls(t *testing.T) {
 }
 
 func TestCLI_rm(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	run(t, bin, cfg, "add", "myserver", "--url", "http://localhost:9999")
@@ -105,7 +105,7 @@ func TestCLI_rm(t *testing.T) {
 }
 
 func TestCLI_rm_nonexistent(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	_, _, code := run(t, bin, cfg, "rm", "ghost")
 	if code == 0 {
@@ -114,7 +114,7 @@ func TestCLI_rm_nonexistent(t *testing.T) {
 }
 
 func TestCLI_add_invalidName(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	_, stderr, code := run(t, bin, cfg, "add", "bad/name", "--url", "http://localhost:9999")
 	if code == 0 {
@@ -126,7 +126,7 @@ func TestCLI_add_invalidName(t *testing.T) {
 }
 
 func TestCLI_unknownCommand(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	_, _, code := run(t, bin, cfg, "boguscommand")
 	if code != 2 {
@@ -135,7 +135,7 @@ func TestCLI_unknownCommand(t *testing.T) {
 }
 
 func TestCLI_test_noServers(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	_, _, code := run(t, bin, cfg, "test")
 	if code != 0 {
@@ -144,7 +144,7 @@ func TestCLI_test_noServers(t *testing.T) {
 }
 
 func TestCLI_test_unreachableServer(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	run(t, bin, cfg, "add", "dead", "--url", "http://127.0.0.1:19999")
@@ -159,7 +159,7 @@ func TestCLI_test_unreachableServer(t *testing.T) {
 }
 
 func TestCLI_bench_noFixtures(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	benchDir := t.TempDir()
 
@@ -170,7 +170,7 @@ func TestCLI_bench_noFixtures(t *testing.T) {
 }
 
 func TestCLI_bench_withFixtures(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	benchDir := t.TempDir()
 
@@ -198,7 +198,7 @@ func TestCLI_bench_withFixtures(t *testing.T) {
 }
 
 func TestCLI_init_createsStructure(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	_, _, code := run(t, bin, cfg, "init", "--yes")
@@ -215,7 +215,7 @@ func TestCLI_init_createsStructure(t *testing.T) {
 }
 
 func TestCLI_init_importFromClaude(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	// Write a fake Claude config
@@ -242,7 +242,7 @@ func TestCLI_init_importFromClaude(t *testing.T) {
 }
 
 func TestCLI_bench_serverFilter(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 	benchDir := t.TempDir()
 
@@ -265,7 +265,7 @@ func TestCLI_bench_serverFilter(t *testing.T) {
 }
 
 func TestCLI_serve_badConfig(t *testing.T) {
-	bin := minimcpBin(t)
+	bin := miniBin(t)
 	cfg := t.TempDir()
 
 	// Write invalid YAML to config.yaml

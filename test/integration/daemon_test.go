@@ -17,12 +17,12 @@ import (
 	"time"
 )
 
-// startDaemon launches minimcp daemon in the background and waits for it to be ready.
+// startDaemon launches mini daemon in the background and waits for it to be ready.
 // Returns the port number. Registers t.Cleanup to kill the process.
 // startDaemon launches a daemon with --port 0 so the OS assigns a free port.
 func startDaemon(t *testing.T, configDir string) int {
 	t.Helper()
-	cmd := exec.Command(minimcpBin, "--config", configDir, "daemon", "--port", "0")
+	cmd := exec.Command(miniBin, "--config", configDir, "daemon", "--port", "0")
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
@@ -52,10 +52,10 @@ func startDaemon(t *testing.T, configDir string) int {
 	return 0
 }
 
-// connectProxy starts a minimcp serve instance that connects to the daemon at port.
+// connectProxy starts a mini serve instance that connects to the daemon at port.
 func connectProxy(t *testing.T, configDir string) *mcpClient {
 	t.Helper()
-	cmd := exec.Command(minimcpBin, "--config", configDir, "serve", "--log-level", "error")
+	cmd := exec.Command(miniBin, "--config", configDir, "serve", "--log-level", "error")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

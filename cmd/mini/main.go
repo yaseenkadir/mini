@@ -11,14 +11,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/daemon"
-	"github.com/minimcp/minimcp/internal/proxy"
-	"github.com/minimcp/minimcp/internal/server"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/daemon"
+	"github.com/mcpmini/mini/internal/proxy"
+	"github.com/mcpmini/mini/internal/server"
 )
 
 func main() {
-	fs := flag.NewFlagSet("minimcp", flag.ContinueOnError)
+	fs := flag.NewFlagSet("mini", flag.ContinueOnError)
 	configDir := fs.String("config", config.DefaultConfigDir(), "config directory")
 	fs.Usage = usage
 	if err := fs.Parse(os.Args[1:]); err != nil {
@@ -110,14 +110,14 @@ func runServe(configDir string, args []string) {
 
 	if *httpAddr != "" {
 		go func() {
-			logger.Info("minimcp HTTP listening", "addr", *httpAddr)
+			logger.Info("mini HTTP listening", "addr", *httpAddr)
 			if err := http.ListenAndServe(*httpAddr, srv); err != nil && ctx.Err() == nil {
 				logger.Error("HTTP server error", "err", err)
 			}
 		}()
 	}
 
-	logger.Info("minimcp ready")
+	logger.Info("mini ready")
 	if err := srv.Serve(ctx, os.Stdin, os.Stdout); err != nil {
 		logger.Error("serve error", "err", err)
 		os.Exit(1)
@@ -137,12 +137,12 @@ func tryProxyMode(configDir string, logger *slog.Logger) error {
 		}
 	}
 	sessionID := daemon.NewSessionID()
-	logger.Info("connected to minimcp daemon", "port", port, "session", sessionID)
+	logger.Info("connected to mini daemon", "port", port, "session", sessionID)
 	return proxy.Run(port, sessionID, os.Stdin, os.Stdout)
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `usage: minimcp [--config DIR] <command>
+	fmt.Fprintln(os.Stderr, `usage: mini [--config DIR] <command>
 
 commands:
   serve               Start the MCP proxy (default, stdio)
@@ -163,7 +163,10 @@ add flags:
   --cmd CMD [ARGS]    Stdio command (default if no --url)
   --header K=V        HTTP header (repeatable)
   --protected TOOL    Mark tool as protected (repeatable)
-  --from-claude PATH  Import servers from Claude Desktop MCP config`)
+  --from-claude PATH  Import from Claude Desktop / Claude Code config JSON
+  --from-cursor PATH  Import from Cursor mcp.json
+  --from-codex PATH   Import from Codex config.toml
+  --from-gemini PATH  Import from Gemini CLI settings.json`)
 }
 
 func resolveLogLevel(cfg *config.Config, override string) slog.Level {
@@ -181,6 +184,6 @@ func isEnabled(sc config.ServerConfig) bool {
 }
 
 func fatalf(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "minimcp: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "mini: "+format+"\n", args...)
 	os.Exit(1)
 }

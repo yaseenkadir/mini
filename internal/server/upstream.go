@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 // connError wraps transport-level errors so callers can distinguish them from
@@ -135,7 +136,11 @@ func (u *upstreamServer) appendPerfStats(st map[string]any) {
 func extractContent(raw json.RawMessage) (json.RawMessage, error) {
 	var result transport.ToolCallResult
 	if err := json.Unmarshal(raw, &result); err != nil {
-		return raw, nil // not a standard tools/call result, pass through
+		// Upstream returned bytes that aren't a valid tools/call envelope. Pass
+		// through raw so the agent still receives something, but log so operators
+		// can investigate upstream compatibility issues.
+		slog.Default().Warn("upstream returned non-standard response, passing through", "err", err)
+		return raw, nil
 	}
 
 	if result.IsError {

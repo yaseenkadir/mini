@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func TestJoinTextContent_empty(t *testing.T) {

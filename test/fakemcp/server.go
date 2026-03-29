@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func serve(handler *mcpHandler) {

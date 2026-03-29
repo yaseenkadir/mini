@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/server"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func newTestServer(t *testing.T) *server.Server {
@@ -65,7 +65,7 @@ func serve(t *testing.T, srv *server.Server, input []byte) map[string]any {
 	wantID := string(callReq.ID)
 
 	initParams, _ := json.Marshal(map[string]any{
-		"protocolVersion": "2024-11-05",
+		"protocolVersion": "2025-03-26",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "test", "version": "0"},
 	})
@@ -112,7 +112,7 @@ func TestInitialize(t *testing.T) {
 	srv := newTestServer(t)
 	ctx := context.Background()
 	in := bytes.NewReader(rpc("initialize", map[string]any{
-		"protocolVersion": "2024-11-05",
+		"protocolVersion": "2025-03-26",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "test", "version": "0"},
 	}))
@@ -123,7 +123,7 @@ func TestInitialize(t *testing.T) {
 
 	resp := parseResponse(t, out.Bytes())
 	result := resp["result"].(map[string]any)
-	if result["protocolVersion"] != "2024-11-05" {
+	if result["protocolVersion"] != "2025-03-26" {
 		t.Errorf("unexpected protocol version: %v", result["protocolVersion"])
 	}
 }
@@ -257,6 +257,18 @@ func TestActionDispatchMergesDefaultArgs(t *testing.T) {
 
 	if resp["error"] != nil {
 		t.Fatalf("unexpected error: %v", resp["error"])
+	}
+
+	// Verify the actual arguments sent upstream include the override and the default.
+	var callParams transport.ToolCallParams
+	if err := json.Unmarshal(fake.LastParams, &callParams); err != nil {
+		t.Fatalf("unmarshal upstream params: %v", err)
+	}
+	if got := callParams.Arguments["state"]; got != "closed" {
+		t.Errorf("expected call-time state=closed to override default, got %v", got)
+	}
+	if got := callParams.Arguments["author"]; got != "me" {
+		t.Errorf("expected default author=me to be preserved, got %v", got)
 	}
 }
 

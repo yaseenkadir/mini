@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/server"
 )
 
 func fakeMCPServer(t *testing.T, onRequest func(w http.ResponseWriter, r *http.Request, req map[string]any)) *httptest.Server {

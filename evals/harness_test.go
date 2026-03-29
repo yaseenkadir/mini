@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	minimcpBin  string
+	miniBin  string
 	fakemcpBin  string
 	fixturesDir string
 )
@@ -27,9 +27,9 @@ func TestMain(m *testing.M) {
 	fixturesDir = filepath.Join(root, "benchmarks", "fixtures")
 
 	var err error
-	minimcpBin, err = buildBin(root, "minimcp", "./cmd/minimcp")
+	miniBin, err = buildBin(root, "mini", "./cmd/mini")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "build minimcp:", err)
+		fmt.Fprintln(os.Stderr, "build mini:", err)
 		os.Exit(1)
 	}
 	fakemcpBin, err = buildBin(root, "fakemcp", "./test/fakemcp", "-tags", "integration")
@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 }
 
 func buildBin(root, name, pkg string, extraFlags ...string) (string, error) {
-	tmp, err := os.MkdirTemp("", "minimcp-evals-*")
+	tmp, err := os.MkdirTemp("", "mini-evals-*")
 	if err != nil {
 		return "", err
 	}
@@ -113,10 +113,10 @@ type evalParams struct {
 func runTriple(t *testing.T, p evalParams, task string) TripleResult {
 	t.Helper()
 	rawCfg := rawMCPConfig(t, p.servers)
-	jsonCfg := minimcpConfig(t, p.servers, "json")
-	linesCfg := minimcpConfig(t, p.servers, "lines")
+	jsonCfg := miniConfig(t, p.servers, "json")
+	linesCfg := miniConfig(t, p.servers, "lines")
 	rawTools := rawAllowedTools(p.servers, p.allowedTools)
-	proxyTools := minimcpAllowedTools(p.allowedTools)
+	proxyTools := miniAllowedTools(p.allowedTools)
 	return TripleResult{
 		Raw:   runClaude(t, rawCfg, rawTools, freshWorkDir(t, p.workSrcDir), task),
 		JSON:  runClaude(t, jsonCfg, proxyTools, freshWorkDir(t, p.workSrcDir), task),
@@ -124,8 +124,8 @@ func runTriple(t *testing.T, p evalParams, task string) TripleResult {
 	}
 }
 
-func minimcpAllowedTools(extraBuiltins string) string {
-	tools := "mcp__minimcp__list,mcp__minimcp__exec,mcp__minimcp__exec_protected,mcp__minimcp__configure"
+func miniAllowedTools(extraBuiltins string) string {
+	tools := "mcp__mini__list,mcp__mini__exec,mcp__mini__exec_protected,mcp__mini__configure"
 	if extraBuiltins != "" {
 		tools += "," + extraBuiltins
 	}
@@ -155,7 +155,7 @@ func freshWorkDir(t *testing.T, workSrcDir string) string {
 	if workSrcDir == "" {
 		return ""
 	}
-	d, err := os.MkdirTemp("", "minimcp-eval-*")
+	d, err := os.MkdirTemp("", "mini-eval-*")
 	if err != nil {
 		t.Fatal("mktemp workdir:", err)
 	}
@@ -187,7 +187,7 @@ func runClaude(t *testing.T, mcpConfigFile, allowedTools, workDir, task string) 
 	}
 
 	cmd := exec.Command("claude", args...)
-	// Avoid inheriting the minimcp CLAUDE.md from the project root; every eval runs in the fake repo instead.
+	// Avoid inheriting the mini CLAUDE.md from the project root; every eval runs in the fake repo instead.
 	evalCWD := workDir
 	if evalCWD == "" {
 		evalCWD = freshWorkDir(t, repoDir())
@@ -254,7 +254,7 @@ func rawMCPConfig(t *testing.T, servers map[string]string) string {
 	return writeMCPConfig(t, map[string]any{"mcpServers": mcpServers})
 }
 
-func minimcpConfig(t *testing.T, servers map[string]string, format string) string {
+func miniConfig(t *testing.T, servers map[string]string, format string) string {
 	t.Helper()
 	configDir := t.TempDir()
 	cfg := fmt.Sprintf("inline_threshold: 50000\nresponse_format: %s\n", format)
@@ -273,8 +273,8 @@ func minimcpConfig(t *testing.T, servers map[string]string, format string) strin
 	}
 	return writeMCPConfig(t, map[string]any{
 		"mcpServers": map[string]any{
-			"minimcp": map[string]any{
-				"command": minimcpBin,
+			"mini": map[string]any{
+				"command": miniBin,
 				"args":    []string{"--config", configDir, "serve", "--standalone", "--log-level", "error"},
 			},
 		},

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/auth"
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/auth"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 // mockAuthServer is a minimal OAuth2 server for testing.

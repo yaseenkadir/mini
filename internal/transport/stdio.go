@@ -13,15 +13,16 @@ import (
 )
 
 type StdioConnection struct {
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	scanner   *bufio.Scanner
-	pending   pendingMap
-	nextID    atomic.Int64
-	done      chan struct{}
-	closeOnce sync.Once
-	logger    *slog.Logger
-	mu        sync.Mutex // guards stdin writes
+	cmd          *exec.Cmd
+	stdin        io.WriteCloser
+	scanner      *bufio.Scanner
+	pending      pendingMap
+	nextID       atomic.Int64
+	done         chan struct{}
+	closeOnce    sync.Once // guards close(done)
+	shutdownOnce sync.Once // guards stdin.Close, Kill, Wait
+	logger       *slog.Logger
+	mu           sync.Mutex // guards stdin writes
 }
 
 func NewStdioConnection(ctx context.Context, logger *slog.Logger, command string, args, env []string) (*StdioConnection, error) {
@@ -130,13 +131,18 @@ func (c *StdioConnection) Health(_ context.Context) error {
 
 func (c *StdioConnection) Close() error {
 	c.closeDone()
-	c.stdin.Close()
-	if c.cmd.Process != nil {
-		c.cmd.Process.Kill()
-	}
-	return c.cmd.Wait()
+	var closeErr error
+	c.shutdownOnce.Do(func() {
+		c.stdin.Close()
+		if c.cmd.Process != nil {
+			c.cmd.Process.Kill()
+		}
+		closeErr = c.cmd.Wait()
+	})
+	return closeErr
 }
 
+// closeDone signals the done channel once, unblocking readLoop and any pending Call.
 func (c *StdioConnection) closeDone() {
 	c.closeOnce.Do(func() { close(c.done) })
 }
@@ -145,7 +151,7 @@ func (c *StdioConnection) initialize(ctx context.Context) error {
 	params, _ := json.Marshal(InitializeParams{
 		ProtocolVersion: ProtocolVersion,
 		Capabilities:    map[string]any{},
-		ClientInfo:      ClientInfo{Name: "minimcp", Version: "0.1.0"},
+		ClientInfo:      ClientInfo{Name: "mini", Version: "0.1.0"},
 	})
 
 	raw, err := c.Call(ctx, "initialize", params)

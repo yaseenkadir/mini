@@ -52,6 +52,7 @@ type InitializeResult struct {
 	ProtocolVersion string         `json:"protocolVersion"`
 	Capabilities    map[string]any `json:"capabilities"`
 	ServerInfo      ServerInfo     `json:"serverInfo"`
+	Instructions    string         `json:"instructions,omitempty"`
 }
 
 type ServerInfo struct {
@@ -98,8 +99,9 @@ const (
 	CodeInternalError  = -32603
 )
 
-// MCP protocol version we implement
-const ProtocolVersion = "2024-11-05"
+// ProtocolVersion is the MCP spec version this implementation targets.
+// Spec: server MUST respond with this if supported; client should disconnect if not.
+const ProtocolVersion = "2025-03-26"
 
 // NotificationInitialized is the method name sent after the initialize handshake.
 const NotificationInitialized = "notifications/initialized"

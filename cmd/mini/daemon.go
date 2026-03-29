@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/daemon"
-	"github.com/minimcp/minimcp/internal/server"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/daemon"
+	"github.com/mcpmini/mini/internal/server"
 )
 
 func runDaemon(configDir string, args []string) {
@@ -76,13 +76,15 @@ func runDaemon(configDir string, args []string) {
 	}
 	defer os.Remove(portFile)
 
-	logger.Info("minimcp daemon listening", "port", actualPort)
+	logger.Info("mini daemon listening", "port", actualPort)
 
 	httpSrv := &http.Server{
 		Handler:           srv,
 		ReadHeaderTimeout: 5 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		MaxHeaderBytes:    64 << 10,
+		// No WriteTimeout: per-call deadlines are enforced by ToolTimeout.
+		// A fixed WriteTimeout would silently truncate any tool configured
+		// with tool_timeout longer than the cap.
+		MaxHeaderBytes: 64 << 10,
 	}
 	go httpSrv.Serve(ln) //nolint:errcheck
 

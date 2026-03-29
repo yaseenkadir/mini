@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/server"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func fsServer(t *testing.T, dir string) *server.Server {

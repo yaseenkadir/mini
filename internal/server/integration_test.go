@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/server"
 )
 
 // TestWithRealFilesystemMCP runs against the actual @modelcontextprotocol/server-filesystem.
@@ -161,7 +161,7 @@ func TestWithRealFilesystemMCP_WriteProtected(t *testing.T) {
 	resp := serve(t, srv, callTool("exec_protected", map[string]any{
 		"server": "fs",
 		"tool":   "write_file",
-		"params": map[string]any{"path": testFile, "content": "hello from minimcp"},
+		"params": map[string]any{"path": testFile, "content": "hello from mini"},
 	}))
 
 	text := toolResultText(t, resp)

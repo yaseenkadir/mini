@@ -56,8 +56,8 @@ func claudeDesktopPath(home string) agentClient {
 	return agentClient{Name: "Claude Desktop", ConfigPath: path, Format: "claude"}
 }
 
-// minimcpSnippet returns the JSON object to add to an agent's mcpServers config.
-func minimcpSnippet(binaryPath string) map[string]any {
+// miniSnippet returns the JSON object to add to an agent's mcpServers config.
+func miniSnippet(binaryPath string) map[string]any {
 	return map[string]any{
 		"command": binaryPath,
 		"args":    []string{},
@@ -68,7 +68,7 @@ func minimcpSnippet(binaryPath string) map[string]any {
 func renderMinimcpInstallJSON(binaryPath string) string {
 	full := map[string]any{
 		"mcpServers": map[string]any{
-			"minimcp": minimcpSnippet(binaryPath),
+			"mini": miniSnippet(binaryPath),
 		},
 	}
 	b, _ := json.MarshalIndent(full, "", "  ")

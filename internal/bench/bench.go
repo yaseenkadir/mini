@@ -3,9 +3,9 @@ package bench
 import (
 	"encoding/json"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/projection"
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/projection"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 // Result holds token and byte measurements for one (server, tool, mode) triple.

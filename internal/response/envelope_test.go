@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 func newTestStore(t *testing.T) *response.Store {
@@ -120,7 +120,7 @@ func TestCallStatsReduction(t *testing.T) {
 }
 
 func TestBuildError(t *testing.T) {
-	env := response.BuildError("auth_expired", "Token expired", true, "Run: minimcp auth refresh ci")
+	env := response.BuildError("auth_expired", "Token expired", true, "Run: mini auth refresh ci")
 	if env.OK {
 		t.Error("error envelope should have OK=false")
 	}

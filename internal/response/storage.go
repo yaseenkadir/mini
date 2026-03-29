@@ -124,9 +124,6 @@ func (s *Store) evictIfNeeded(incoming int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.budgetBytes == 0 {
-		return
-	}
 	for s.usedBytes+incoming > s.budgetBytes && len(s.files) > 0 {
 		oldest := s.files[0]
 		s.files = s.files[1:]

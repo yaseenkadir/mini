@@ -17,12 +17,12 @@ go test -tags integration ./test/integration/...
 go test ./internal/server/... -run TestExecuteRoutesToUpstream -v
 
 # Build the binary
-go build -o minimcp ./cmd/minimcp
+go build -o mini ./cmd/mini
 ```
 
 ## Philosophy
 
-minimcp has two goals, in order:
+mini has two goals, in order:
 
 1. **Reduce token overhead from MCP responses** — upstream tool responses are often enormous; agents pay for every token in both input and output processing
 2. **Allow agents to be more autonomous** — fewer interruptions, better signal-to-noise, agents can act confidently on trimmed responses rather than drowning in irrelevant data
@@ -84,7 +84,7 @@ Instead:
 
 ## Architecture
 
-minimcp is a context-optimising MCP proxy. Agents talk to it via stdio; it routes calls to one or more upstream MCP servers (stdio or HTTP/SSE).
+mini is a context-optimising MCP proxy. Agents talk to it via stdio; it routes calls to one or more upstream MCP servers (stdio or HTTP/SSE).
 
 **4 tools exposed to agents:** `list` (discover), `exec` (execute), `exec_protected` (execute protected), `configure`
 
@@ -113,7 +113,7 @@ agent → Serve() → session handler → handleDiscover / handleExecute / handl
 | `internal/projection` | `Apply(value, cfg, defaults)` → `Result{Summary, ElidedKeys, Passthrough}`; HTML/MD stripping |
 | `internal/response` | `Builder`/`Store`; inline vs. file threshold; TTL-based file lifecycle |
 | `internal/auth` | API key + OAuth2 PKCE token storage |
-| `internal/daemon` | Background daemon HTTP server; PID file management |
+| `internal/daemon` | Background daemon HTTP server; port file management (liveness via HTTP healthz, not PID) |
 | `internal/proxy` | stdio→HTTP bridge; connects agent stdio to daemon HTTP |
 
 ### Response envelope
@@ -173,7 +173,7 @@ text := toolResultText(t, resp)
 
 ### CLI subcommands
 
-`minimcp [--config DIR] <command>`: `serve` (default), `daemon`, `ls`, `add`, `rm`, `status`, `cleanup`, `auth`, `bench`, `test`, `init`
+`mini [--config DIR] <command>`: `serve` (default), `daemon`, `ls`, `add`, `rm`, `status`, `cleanup`, `auth`, `bench`, `test`, `init`
 
 - `serve [--http ADDR] [--standalone]` — stdio proxy; optionally also serves HTTP on ADDR; skips daemon detection if `--standalone`
 - `daemon [--port N]` — run as shared HTTP daemon (background)

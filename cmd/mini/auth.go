@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/auth"
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/auth"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 func runAuth(configDir string, args []string) {
@@ -18,7 +18,7 @@ func runAuth(configDir string, args []string) {
 	fs.Parse(args)
 
 	if fs.NArg() == 0 {
-		fatalf("usage: minimcp auth <server-name>")
+		fatalf("usage: mini auth <server-name>")
 	}
 	serverName := fs.Arg(0)
 
@@ -69,22 +69,22 @@ func injectOAuthTokens(ctx context.Context, configDir string, servers []config.S
 			continue
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "minimcp: load token for %s: %v\n", sc.Name, err)
+			fmt.Fprintf(os.Stderr, "mini: load token for %s: %v\n", sc.Name, err)
 			continue
 		}
 
 		if !t.Valid() {
 			if t.RefreshToken == "" {
-				fmt.Fprintf(os.Stderr, "minimcp: token for %s is expired — run: minimcp auth %s\n", sc.Name, sc.Name)
+				fmt.Fprintf(os.Stderr, "mini: token for %s is expired — run: mini auth %s\n", sc.Name, sc.Name)
 				continue
 			}
 			t, err = auth.Refresh(ctx, sc.Auth, t)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "minimcp: refresh token for %s failed — run: minimcp auth %s\n", sc.Name, sc.Name)
+				fmt.Fprintf(os.Stderr, "mini: refresh token for %s failed — run: mini auth %s\n", sc.Name, sc.Name)
 				continue
 			}
 			if saveErr := auth.Save(configDir, sc.Name, t); saveErr != nil {
-				fmt.Fprintf(os.Stderr, "minimcp: save refreshed token for %s: %v\n", sc.Name, saveErr)
+				fmt.Fprintf(os.Stderr, "mini: save refreshed token for %s: %v\n", sc.Name, saveErr)
 			}
 		}
 

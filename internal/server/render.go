@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 func renderLines(server, tool string, e *response.Envelope) string {

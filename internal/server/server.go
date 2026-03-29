@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/projection"
-	"github.com/minimcp/minimcp/internal/registry"
-	"github.com/minimcp/minimcp/internal/response"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/projection"
+	"github.com/mcpmini/mini/internal/registry"
+	"github.com/mcpmini/mini/internal/response"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 type Server struct {
@@ -80,7 +80,7 @@ func mustStore(cfg *config.Config, logger *slog.Logger) *response.Store {
 	dir := cfg.ResponseDir
 	if dir == "" {
 		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".minimcp", "responses")
+		dir = filepath.Join(home, ".mini", "responses")
 	}
 	ttl, err := time.ParseDuration(cfg.ResponseTTL)
 	if err != nil {

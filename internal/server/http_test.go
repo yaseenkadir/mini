@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func mcpPost(t *testing.T, ts *httptest.Server, body []byte, sessionID string) *http.Response {

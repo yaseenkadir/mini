@@ -9,8 +9,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/minimcp/minimcp/internal/bench"
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/bench"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 var defaults = bench.DefaultProjectionDefaults()

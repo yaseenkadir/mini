@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/server"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/server"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 type errAfterRegisterConn struct {
@@ -138,5 +138,21 @@ func TestReconnect_successAfterFailure(t *testing.T) {
 	if env["ok"] != false {
 		t.Errorf("expected ok=false for conn error, got: %v", env)
 	}
-	time.Sleep(50 * time.Millisecond)
+
+	// Allow reconnect to succeed and verify the next call goes through.
+	errOnCall = false
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		resp2 := serve(t, srv, callTool("exec", map[string]any{
+			"server": "svc", "tool": "ping", "params": map[string]any{},
+		}))
+		var env2 map[string]any
+		if err := json.Unmarshal([]byte(toolResultText(t, resp2)), &env2); err == nil {
+			if env2["ok"] == true {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Error("timed out waiting for successful call after reconnect")
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 func runCleanup(configDir string) {

@@ -34,6 +34,9 @@ minimcp is an MCP proxy that sits between AI agents (Claude, Cursor, etc.) and u
 - `minimcp add` / `minimcp rm` for managing server configs
 - `minimcp auth <server>` for OAuth flows
 - `--from-claude` import from Claude Desktop and Claude Code config files
+- `--from-cursor` import from Cursor `mcp.json`
+- `--from-codex` import from Codex `config.toml` (TOML format)
+- `--from-gemini` import from Gemini CLI `settings.json`
 - `configure` tool for runtime introspection and control
 - `minimcp bench` — token reduction benchmarks across projection modes
 - `minimcp test` — CI-safe health check (connects to each upstream, exits 1 on failure)
@@ -52,9 +55,12 @@ minimcp is an MCP proxy that sits between AI agents (Claude, Cursor, etc.) and u
 
 **Security**
 - Server name validation at all input boundaries (prevents path traversal)
+- SSRF blocking on all upstream URLs: private IPs, loopback, `.local`/`.internal` TLDs, link-local ranges
 - Redirect blocking on HTTP upstreams (session token exfiltration prevention)
-- Response body size caps (64MB normal, 4KB error bodies)
+- Response body size caps (64MB normal, 4KB error bodies); request body cap at 1MB
 - `dangerous_allow_runtime_stdio` flag (off by default) gates runtime subprocess execution
+- `add_server` strips `auth` and `headers` to prevent prompt-injection credential exfiltration
+- See SECURITY.md for full threat model and mitigation details
 
 ---
 
@@ -241,9 +247,9 @@ Once agents run autonomously, you need to know what they did and what it cost.
 - `minimcp install <server>` fetches config and adds it
 - *Code changes*: `cmd/minimcp/search.go`; registry client against a hosted API or community repo
 
-**Import from more sources**
-- Cursor, Windsurf, Zed, Continue config file formats
-- *Code changes*: extend `extractClaudeMCPServers` into a multi-format `importMCPConfig` function
+**Import from more sources** *(Cursor, Codex, Gemini CLI done; remaining: Windsurf, Zed, Continue)*
+- Windsurf, Zed, Continue config file formats
+- *Code changes*: extend existing `--from-*` flags pattern in `cmd/minimcp/add.go`
 
 ---
 

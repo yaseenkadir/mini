@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 // Result is the output of applying a projection to a raw value.

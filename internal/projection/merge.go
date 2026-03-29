@@ -1,6 +1,6 @@
 package projection
 
-import "github.com/minimcp/minimcp/internal/config"
+import "github.com/mcpmini/mini/internal/config"
 
 // Defaults are the global fallback limits when no projection config exists.
 type Defaults struct {

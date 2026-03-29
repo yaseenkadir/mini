@@ -3,7 +3,7 @@ package registry
 import (
 	"encoding/json"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
 )
 
 type ToolEntry struct {

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"text/tabwriter"
 
-	"github.com/minimcp/minimcp/internal/bench"
+	"github.com/mcpmini/mini/internal/bench"
 )
 
 func runBench(args []string) {

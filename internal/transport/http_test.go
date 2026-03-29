@@ -247,8 +247,8 @@ func TestListTools_successfulHandshakeAndList(t *testing.T) {
 	if tools[0].Name != "do_thing" {
 		t.Errorf("unexpected tool name: %s", tools[0].Name)
 	}
-	if calls != 2 {
-		t.Errorf("expected 2 calls (initialize + tools/list), got %d", calls)
+	if calls != 3 {
+		t.Errorf("expected 3 calls (initialize + notifications/initialized + tools/list), got %d", calls)
 	}
 }
 

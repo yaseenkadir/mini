@@ -24,8 +24,8 @@ func TestServer_initialize(t *testing.T) {
 	if err := json.Unmarshal(raw, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.ServerInfo.Name != "minimcp" {
-		t.Errorf("expected serverInfo.name=minimcp, got %q", result.ServerInfo.Name)
+	if result.ServerInfo.Name != "mini" {
+		t.Errorf("expected serverInfo.name=mini, got %q", result.ServerInfo.Name)
 	}
 }
 

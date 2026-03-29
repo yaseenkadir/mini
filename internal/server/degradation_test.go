@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 func TestQueueDepth_rejectsWhenFull(t *testing.T) {

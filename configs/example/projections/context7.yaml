@@ -1,5 +1,5 @@
 # Default projections for the @upstash/context7-mcp MCP.
-# Install to ~/.minimcp/projections/context7.yaml
+# Install to ~/.mini/projections/context7.yaml
 #
 # context7 returns plain-text markdown documents, not JSON objects.
 # The slim format stores a 500-char preview inline; full docs go to the raw file.

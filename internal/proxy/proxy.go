@@ -1,5 +1,5 @@
 // Package proxy provides a stdio↔HTTP bridge that forwards JSON-RPC requests
-// to a running minimcp daemon.
+// to a running mini daemon.
 package proxy
 
 import (
@@ -8,15 +8,17 @@ import (
 	"io"
 	"net/http"
 	"sync"
-	"time"
 
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 // Run reads JSON-RPC from in, forwards each request to the daemon at port,
 // and writes responses back to out. Blocks until EOF.
 func Run(port int, sessionID string, in io.Reader, out io.Writer) error {
-	client := &http.Client{Timeout: 35 * time.Second}
+	// No client-level timeout: tool deadlines are enforced by the daemon's
+	// per-call context (ToolTimeout). A fixed timeout here would break any
+	// tool configured with tool_timeout longer than the hard-coded value.
+	client := &http.Client{}
 	scanner := transport.NewScanner(in)
 
 	var outMu sync.Mutex

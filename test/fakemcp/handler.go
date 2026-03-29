@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 type mcpHandler struct {
@@ -45,7 +45,7 @@ func (h *mcpHandler) applyFault(req transport.Request, f Fault) (dispatchResult,
 		}
 		return dispatchResult{}, false
 	case FaultHang:
-		select {} // block forever; minimcp will cancel and kill process
+		select {} // block forever; mini will cancel and kill process
 	case FaultDrop:
 		return dispatchResult{exit: true}, true
 	case FaultBadJSON:

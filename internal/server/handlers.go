@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/projection"
-	"github.com/minimcp/minimcp/internal/registry"
-	"github.com/minimcp/minimcp/internal/response"
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/projection"
+	"github.com/mcpmini/mini/internal/registry"
+	"github.com/mcpmini/mini/internal/response"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 type listParams struct {

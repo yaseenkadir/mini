@@ -4,15 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/minimcp/minimcp/internal/config"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 type configureParams struct {
@@ -117,7 +115,7 @@ func (s *Server) validateRuntimeTransport(sc *config.ServerConfig) error {
 		if s.cfg.DangerousAllowPrivateURLs {
 			return nil
 		}
-		if err := validateUpstreamURL(sc.URL); err != nil {
+		if err := transport.ValidateURL(sc.URL); err != nil {
 			return fmt.Errorf("add_server: %w", err)
 		}
 		return nil
@@ -131,54 +129,6 @@ func (s *Server) validateRuntimeTransport(sc *config.ServerConfig) error {
 	}
 }
 
-// validateUpstreamURL blocks SSRF by rejecting non-http(s) schemes, the
-// well-known loopback hostname, and direct references to private/loopback IP
-// ranges. Other hostname-based references to internal services are not blocked
-// here as that would require DNS resolution.
-func validateUpstreamURL(rawURL string) error {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("URL scheme must be http or https, got %q", u.Scheme)
-	}
-	host := u.Hostname()
-	// Block well-known loopback/internal hostnames that don't parse as IPs.
-	// Full DNS-resolution-time checking would require a custom DialContext.
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") ||
-		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
-		return fmt.Errorf("URL host %q resolves to a private/loopback address", host)
-	}
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return nil
-	}
-	// Unmap IPv4-in-IPv6 (e.g. ::ffff:127.0.0.1) before checking private ranges.
-	if v4 := ip.To4(); v4 != nil {
-		ip = v4
-	}
-	for _, cidr := range privateRanges {
-		if cidr.Contains(ip) {
-			return fmt.Errorf("URL host %q resolves to a private/loopback address", host)
-		}
-	}
-	return nil
-}
-
-var privateRanges = func() []*net.IPNet {
-	cidrs := []string{
-		"0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-		"169.254.0.0/16", "100.64.0.0/10",
-		"::1/128", "fc00::/7", "fe80::/10",
-	}
-	nets := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, _ := net.ParseCIDR(c)
-		nets = append(nets, n)
-	}
-	return nets
-}()
 
 func (s *Server) removeServerRuntime(serverName string) (any, error) {
 	if serverName == "" {
@@ -244,18 +194,20 @@ func (s *Server) persistProjections(serverName string) error {
 	if !config.ValidServerName.MatchString(serverName) {
 		return fmt.Errorf("invalid server name: %q", serverName)
 	}
+
+	// Hold the lock through marshal so concurrent set_projection calls cannot
+	// modify the inner map between our read and our marshal, causing a data race
+	// or a stale-state write.
 	s.mu.RLock()
-	toolMap := s.projections[serverName]
+	b, err := yaml.Marshal(s.projections[serverName])
 	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
 
 	dir := filepath.Join(s.configDir, "projections")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	path := filepath.Join(dir, serverName+".yaml")
-	b, err := yaml.Marshal(toolMap)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, b, 0600)
+	return os.WriteFile(filepath.Join(dir, serverName+".yaml"), b, 0600)
 }

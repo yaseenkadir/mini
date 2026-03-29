@@ -5,8 +5,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/minimcp/minimcp/internal/config"
-	"github.com/minimcp/minimcp/internal/projection"
+	"github.com/mcpmini/mini/internal/config"
+	"github.com/mcpmini/mini/internal/projection"
 )
 
 var defaultLimits = &projection.Defaults{

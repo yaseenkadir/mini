@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	minimcpBin  string
+	miniBin  string
 	fakemcpBin  string
 	fixturesDir string
 )
@@ -30,9 +30,9 @@ func TestMain(m *testing.M) {
 	fixturesDir = filepath.Join(root, "benchmarks", "fixtures")
 
 	var err error
-	minimcpBin, err = buildBin(root, "minimcp", "./cmd/minimcp")
+	miniBin, err = buildBin(root, "mini", "./cmd/mini")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build minimcp: %v\n", err)
+		fmt.Fprintf(os.Stderr, "build mini: %v\n", err)
 		os.Exit(1)
 	}
 	fakemcpBin, err = buildBin(root, "fakemcp", "./test/fakemcp")
@@ -49,7 +49,7 @@ func moduleRoot() string {
 }
 
 func buildBin(root, name, pkg string) (string, error) {
-	tmp, err := os.MkdirTemp("", "minimcp-inttest-*")
+	tmp, err := os.MkdirTemp("", "mini-inttest-*")
 	if err != nil {
 		return "", err
 	}
@@ -65,7 +65,7 @@ func buildBin(root, name, pkg string) (string, error) {
 func runCLI(t *testing.T, configDir string, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 	a := append([]string{"--config", configDir}, args...)
-	cmd := exec.Command(minimcpBin, a...)
+	cmd := exec.Command(miniBin, a...)
 	var outBuf, errBuf strings.Builder
 	cmd.Stdout = &outBuf
 	cmd.Stderr = &errBuf
@@ -191,7 +191,7 @@ type mcpClient struct {
 
 func startServer(t *testing.T, configDir string) *mcpClient {
 	t.Helper()
-	cmd := exec.Command(minimcpBin, "--config", configDir, "serve", "--standalone", "--log-level", "error")
+	cmd := exec.Command(miniBin, "--config", configDir, "serve", "--standalone", "--log-level", "error")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 // sessionIDPattern matches the UUID v4 format produced by newSessionID.
@@ -50,9 +52,24 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) servePost(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	// Spec: validate Origin to prevent DNS-rebinding / cross-site requests.
+	// Browsers always set Origin on cross-origin requests; direct CLI clients do not.
+	if origin := r.Header.Get("Origin"); origin != "" && !isSameHost(r, origin) {
+		http.Error(w, "forbidden: cross-origin request", http.StatusForbidden)
+		return
+	}
+
+	lr := io.LimitReader(r.Body, 1<<20+1) // +1 to detect over-limit
+	body, err := io.ReadAll(lr)
 	if err != nil {
 		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	if len(body) > 1<<20 {
+		// Return a proper JSON-RPC error instead of a raw HTTP 413.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(errorResponse(nil, transport.CodeInvalidParams, "request body exceeds 1MB limit")) //nolint:errcheck
 		return
 	}
 
@@ -74,4 +91,21 @@ func (s *Server) servePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	json.NewEncoder(w).Encode(resp) //nolint:errcheck
+}
+
+// isSameHost checks that the request Origin matches the server's own host.
+// This blocks DNS-rebinding attacks where a malicious page reaches the local daemon.
+func isSameHost(r *http.Request, origin string) bool {
+	// Strip scheme from origin (e.g. "http://127.0.0.1:4857" → "127.0.0.1:4857")
+	for _, prefix := range []string{"https://", "http://"} {
+		if len(origin) > len(prefix) && origin[:len(prefix)] == prefix {
+			origin = origin[len(prefix):]
+			break
+		}
+	}
+	host := r.Host
+	if host == "" {
+		host = r.Header.Get("X-Forwarded-Host")
+	}
+	return origin == host
 }

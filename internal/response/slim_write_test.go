@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/minimcp/minimcp/internal/response"
+	"github.com/mcpmini/mini/internal/response"
 )
 
 func TestWritePairCreatesSlimAndRawFiles(t *testing.T) {

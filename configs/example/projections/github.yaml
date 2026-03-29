@@ -1,5 +1,5 @@
 # Default projections for GitHub MCP tools.
-# Install to ~/.minimcp/projections/github.yaml
+# Install to ~/.mini/projections/github.yaml
 #
 # GitHub MCP already returns lean responses — we mainly need to:
 # - Truncate long string fields (body, patch, content)

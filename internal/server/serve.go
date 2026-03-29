@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
 
-	"github.com/minimcp/minimcp/internal/transport"
+	"github.com/mcpmini/mini/internal/transport"
 )
 
 // Serve dispatches each request in its own goroutine so slow upstream calls
@@ -45,13 +46,19 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	return scanner.Err()
 }
 
-var errMethodNotFound = errors.New("method not found")
+var (
+	errMethodNotFound = errors.New("method not found")
+	errInvalidParams  = errors.New("invalid params")
+)
 
 func (s *Server) handleLine(ctx context.Context, line []byte, session *Session) (transport.Response, bool) {
 	session.touch()
 	var req transport.Request
 	if err := json.Unmarshal(line, &req); err != nil {
 		return errorResponse(nil, transport.CodeParseError, "parse error"), true
+	}
+	if req.JSONRPC != "2.0" {
+		return errorResponse(req.ID, transport.CodeInvalidRequest, "jsonrpc must be \"2.0\""), true
 	}
 	if req.ID == nil {
 		s.dispatch(ctx, req, session) //nolint:errcheck
@@ -62,6 +69,9 @@ func (s *Server) handleLine(ctx context.Context, line []byte, session *Session) 
 	if err != nil {
 		if errors.Is(err, errMethodNotFound) {
 			return errorResponse(req.ID, transport.CodeMethodNotFound, err.Error()), true
+		}
+		if errors.Is(err, errInvalidParams) {
+			return errorResponse(req.ID, transport.CodeInvalidParams, err.Error()), true
 		}
 		return errorResponse(req.ID, transport.CodeInternalError, err.Error()), true
 	}
@@ -80,6 +90,8 @@ func (s *Server) dispatch(ctx context.Context, req transport.Request, session *S
 		return s.handleToolsList()
 	case "tools/call":
 		return s.handleToolsCall(ctx, req.Params, session)
+	case "ping":
+		return map[string]any{}, nil
 	case transport.NotificationInitialized:
 		return nil, nil
 	default:
@@ -87,11 +99,14 @@ func (s *Server) dispatch(ctx context.Context, req transport.Request, session *S
 	}
 }
 
+const initInstructions = "mini is an MCP proxy. Use `list` to discover tools across connected servers, `exec` to call them, `exec_protected` for tools requiring elevated permissions, and `configure` to manage servers and settings."
+
 func (s *Server) handleInitialize(_ json.RawMessage) (any, error) {
 	return transport.InitializeResult{
 		ProtocolVersion: transport.ProtocolVersion,
 		Capabilities:    map[string]any{"tools": map[string]any{}},
-		ServerInfo:      transport.ServerInfo{Name: "minimcp", Version: "0.1.0"},
+		ServerInfo:      transport.ServerInfo{Name: "mini", Version: "0.1.0"},
+		Instructions:    initInstructions,
 	}, nil
 }
 
@@ -105,7 +120,10 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage, se
 		Arguments json.RawMessage `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
-		return nil, fmt.Errorf("invalid tools/call params: %w", err)
+		return nil, fmt.Errorf("%w: tools/call: %v", errInvalidParams, err)
+	}
+	if call.Name == "" {
+		return nil, fmt.Errorf("%w: tools/call requires name", errInvalidParams)
 	}
 	result, err := s.routeTool(ctx, call.Name, call.Arguments, session)
 	if err != nil {
@@ -165,7 +183,12 @@ func toolErrorResult(msg string) map[string]any {
 }
 
 func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		// Should not happen for the maps/structs we pass here; log rather than silently return "".
+		slog.Default().Error("mustJSON: marshal failed", "err", err, "value", fmt.Sprintf("%T", v))
+		return fmt.Sprintf("%v", v)
+	}
 	return string(b)
 }
 
