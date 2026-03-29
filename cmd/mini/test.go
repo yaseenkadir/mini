@@ -32,6 +32,9 @@ func runTest(configDir string, args []string) {
 		fatalf("load config: %v", err)
 	}
 
+	ctx := context.Background()
+	injectOAuthTokens(ctx, configDir, servers)
+
 	enabled := make([]config.ServerConfig, 0, len(servers))
 	for _, sc := range servers {
 		if isEnabled(sc) {
@@ -43,12 +46,9 @@ func runTest(configDir string, args []string) {
 		os.Exit(0)
 	}
 
-	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv := server.NewWithConfigDir(cfg, configDir, logger)
 	defer srv.Close()
-
-	injectOAuthTokens(ctx, configDir, servers)
 
 	results := checkUpstreams(ctx, srv, enabled, *timeout)
 

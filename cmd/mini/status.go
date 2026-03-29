@@ -53,13 +53,14 @@ func runStatus(configDir string) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	injectOAuthTokens(ctx, configDir, servers)
+
 	cfg.ResponseDir = filepath.Join(configDir, "responses")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv := server.NewWithConfigDir(cfg, configDir, logger)
 	defer srv.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tTRANSPORT\tSTATUS\tTOOLS")
